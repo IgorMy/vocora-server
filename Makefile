@@ -1,6 +1,6 @@
 COMPOSE := docker compose -f docker/compose.yaml --env-file .env
 
-.PHONY: database migrate local_dev worker download_model up test
+.PHONY: database migrate local_dev worker download_model model_manifest up test
 
 # Start only the PostgreSQL service in the background and wait until it is healthy
 database:
@@ -21,6 +21,10 @@ worker: migrate
 # Download the transcription model set in WHISPER_MODEL into WHISPER_MODEL_DIR
 download_model:
 	uv run python -m src.shared.transcription.download
+
+# (Re)create the SHA-512 manifest of an already downloaded model, without downloading it
+model_manifest:
+	uv run python -m src.shared.transcription.manifest
 
 # Build and start the whole app in Docker (database, migrations, api and worker).
 # The data folders are created first: if Docker had to create them for the bind
