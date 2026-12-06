@@ -7,6 +7,7 @@ import datetime
 import hashlib
 import json
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -61,6 +62,26 @@ def read_manifest(model_dir: Path) -> ModelManifest | None:
     if not path.is_file():
         return None
     return ModelManifest.model_validate_json(path.read_text())
+
+
+class IntegrityResult(BaseModel):
+    status: Literal["ok", "corrupted"] = Field()
+    # Files of the manifest that are missing or whose SHA-512 differs
+    files: list[str] = Field()
+
+
+def verify_manifest(model_dir: Path, manifest: ModelManifest) -> IntegrityResult:
+    """
+    Compares every file listed in the manifest with its SHA-512 (RN-12.2).
+    Files in the folder but not in the manifest are ignored. Slow on a real
+    model (it reads ~3.5 GB): run it in the worker, never in a request.
+    """
+    failed = [
+        name
+        for name, expected in manifest.files.items()
+        if not (model_dir / name).is_file() or sha512_file(model_dir / name) != expected
+    ]
+    return IntegrityResult(status="corrupted" if failed else "ok", files=failed)
 
 
 if __name__ == "__main__":

@@ -10,5 +10,5 @@ queue_app = procrastinate.App(
         ),
     ),
     # Modules with tasks, imported by the worker so it knows every task it may run
-    import_paths=["src.recording.task"],
+    import_paths=["src.recording.task", "src.health.model.task"],
 )
