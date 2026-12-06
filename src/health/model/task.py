@@ -1,6 +1,8 @@
 import asyncio
 import logging
 import time
+import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 from procrastinate.exceptions import AlreadyEnqueued
@@ -12,6 +14,7 @@ from src.shared.config import settings
 from src.shared.database.engine import get_session_factory
 from src.shared.queue.app import queue_app
 from src.shared.transcription.manifest import read_manifest, verify_manifest
+from src.shared.transcription.whisper import load_and_release_model
 
 logger = logging.getLogger(__name__)
 
@@ -80,3 +83,37 @@ async def defer_integrity_check() -> None:
         _ = await verify_model_integrity.defer_async(timestamp=int(time.time()))
     except AlreadyEnqueued:
         pass
+
+
+async def run_load_test(
+    repository: ModelCheckRepository,
+    check_id: uuid.UUID,
+    load: Callable[[], None] = load_and_release_model,
+) -> None:
+    """
+    Loads the model and releases it, timing it (RN-13.1, RN-13.2). The check is
+    always closed with ok or error; only the error type is stored, since loader
+    messages may contain absolute paths.
+    """
+    await repository.start(check_id)
+    started = time.monotonic()
+    try:
+        await asyncio.to_thread(load)
+    except Exception as exc:
+        logger.exception("Load test of the model failed")
+        await repository.finish(
+            check_id,
+            status="error",
+            duration_ms=_elapsed_ms(started),
+            detail={"error": type(exc).__name__},
+        )
+        return
+    await repository.finish(check_id, status="ok", duration_ms=_elapsed_ms(started))
+
+
+# Named model_load_test (not test_*) so pytest never mistakes it for a test
+@queue_app.task(name="test_model_load", queue=MODEL_QUEUE)
+async def model_load_test(check_id: str) -> None:
+    """Only deferred by POST /health/model/load: never periodic nor automatic."""
+    async with get_session_factory()() as session:
+        await run_load_test(ModelCheckRepository(session), uuid.UUID(check_id))

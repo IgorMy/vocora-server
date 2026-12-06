@@ -33,6 +33,20 @@ class ModelCheckRepository:
         )
         return result.scalar_one_or_none()
 
+    async def active(self, kind: MODEL_CHECK_KIND, model: str) -> ModelCheck | None:
+        """The check of this kind still queued or running, if any."""
+        result = await self.session.execute(
+            select(ModelCheck)
+            .where(
+                col(ModelCheck.kind) == kind,
+                col(ModelCheck.model) == model,
+                col(ModelCheck.status).in_(ACTIVE_STATUSES),
+            )
+            .order_by(col(ModelCheck.created_at).desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
+
     async def start(self, check_id: uuid.UUID) -> None:
         await self._set(
             check_id,
