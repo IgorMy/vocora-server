@@ -25,6 +25,14 @@ class FakeModelCheckRepository:
         ]
         return max(matches, key=lambda c: c.created_at, default=None)
 
+    async def active(self, kind: MODEL_CHECK_KIND, model: str) -> ModelCheck | None:
+        matches = [
+            c
+            for c in self.checks.values()
+            if c.kind == kind and c.model == model and c.status in ("queued", "running")
+        ]
+        return max(matches, key=lambda c: c.created_at, default=None)
+
     async def start(self, check_id: uuid.UUID) -> None:
         self.checks[check_id].status = "running"
 

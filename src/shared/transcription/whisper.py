@@ -47,6 +47,34 @@ def transcribe_files[K](
             pass
 
 
+def load_and_release_model() -> None:
+    """
+    Loads the model as a transcription would and releases it right away.
+    Used by the on-demand load test (F-13); blocking, call it with asyncio.to_thread.
+    """
+    try:
+        model = WhisperModel(
+            str(settings.whisper_model_path),
+            device=settings.whisper_device,
+            compute_type=settings.whisper_compute_type,
+            cpu_threads=settings.whisper_cpu_threads,
+        )
+        del model
+    finally:
+        # Also on error: a load that fails half way may leave memory allocated
+        _release_memory()
+
+
+def _release_memory() -> None:
+    _ = gc.collect()
+    # glibc keeps freed memory in its own pools instead of returning it to
+    # the system; malloc_trim hands it back so the process really shrinks
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except OSError:
+        pass
+
+
 def _detect_language(model: WhisperModel, audio: Path) -> str:
     """Looks at up to 3 chunks of 30 s of speech instead of only the first one."""
     samples = decode_audio(str(audio))
