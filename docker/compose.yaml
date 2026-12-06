@@ -47,6 +47,8 @@ services:
       - "0.0.0.0:${API_PORT:?API_PORT is not set in .env}:8000"
     volumes:
       - ../data/recordings:/app/data/recordings
+      # Read only: the API only checks that the model files are there (GET /health/model)
+      - ../data/models:/app/data/models:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
