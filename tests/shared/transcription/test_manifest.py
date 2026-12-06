@@ -6,6 +6,7 @@ from src.shared.transcription.manifest import (
     manifest_path,
     read_manifest,
     sha512_file,
+    verify_manifest,
     write_manifest,
 )
 
@@ -68,3 +69,47 @@ def test_read_manifest_missing(tmp_path: Path) -> None:
     """Without a manifest file, read_manifest returns None."""
     assert read_manifest(make_model(tmp_path)) is None
     assert manifest_path(tmp_path / "large-v3").name == "large-v3.sha512.json"
+
+
+def test_verify_manifest_ok(tmp_path: Path) -> None:
+    """UT-12.11 · RN-12.2: files matching the manifest are ok."""
+    model_dir = make_model(tmp_path)
+    manifest = build_manifest(model_dir, "large-v3")
+
+    result = verify_manifest(model_dir, manifest)
+
+    assert result.status == "ok"
+    assert result.files == []
+
+
+def test_verify_manifest_altered_file(tmp_path: Path) -> None:
+    """UT-12.12 · RN-12.2: one changed byte makes that file corrupted."""
+    model_dir = make_model(tmp_path)
+    manifest = build_manifest(model_dir, "large-v3")
+    _ = (model_dir / "model.bin").write_bytes(b"weightz")
+
+    result = verify_manifest(model_dir, manifest)
+
+    assert result.status == "corrupted"
+    assert result.files == ["model.bin"]
+
+
+def test_verify_manifest_ignores_extra_files(tmp_path: Path) -> None:
+    """UT-12.13 · RN-12.2: files not listed in the manifest are ignored."""
+    model_dir = make_model(tmp_path)
+    manifest = build_manifest(model_dir, "large-v3")
+    _ = (model_dir / "notes.txt").write_text("extra")
+
+    assert verify_manifest(model_dir, manifest).status == "ok"
+
+
+def test_verify_manifest_missing_file(tmp_path: Path) -> None:
+    """F-12 caso límite: a file of the manifest that is gone fails the check."""
+    model_dir = make_model(tmp_path)
+    manifest = build_manifest(model_dir, "large-v3")
+    (model_dir / "config.json").unlink()
+
+    result = verify_manifest(model_dir, manifest)
+
+    assert result.status == "corrupted"
+    assert result.files == ["config.json"]
