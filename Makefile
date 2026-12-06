@@ -1,6 +1,6 @@
 COMPOSE := docker compose -f docker/compose.yaml --env-file .env
 
-.PHONY: database migrate local_dev worker download_model up
+.PHONY: database migrate local_dev worker download_model up test
 
 # Start only the PostgreSQL service in the background and wait until it is healthy
 database:
@@ -28,3 +28,7 @@ download_model:
 up:
 	mkdir -p data/recordings data/models
 	$(COMPOSE) up -d --wait --build
+
+# Run the unit tests (no database, Docker or model needed)
+test:
+	uv run pytest
