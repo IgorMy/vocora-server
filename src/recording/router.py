@@ -72,6 +72,15 @@ async def list_recording(
 @router.get(
     path="/{recording_id}",
     summary="Get a recording with its transcription.",
+    description=(
+        "While `status` is `transcribing`, `progress` (0-100) and "
+        "`estimated_finish_at` are updated as the worker goes, without changing "
+        "`updated_at`: the list with `updated_since` doesn't bring them, so follow "
+        "a transcription by requesting this endpoint every 5 s or so (the API "
+        "allows 60 requests per minute per client). `progress` stays at 0 with no "
+        "estimate while the model loads and the language is detected. At the end "
+        "`progress` is 100; if it fails it keeps the last value reached."
+    ),
     responses={404: {"description": "Recording not found or deleted"}},
 )
 async def get_recording(

@@ -2,7 +2,7 @@ import datetime
 import uuid
 
 from pydantic import JsonValue
-from sqlalchemy import Column, DateTime, String, Text
+from sqlalchemy import Column, DateTime, SmallInteger, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field
 
@@ -35,6 +35,14 @@ class Recording(AuditedTable, table=True):
         default_factory=list, sa_column=Column(JSONB, nullable=False)
     )
     processed_at: datetime.datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)
+    )
+    # 0-100 while transcribing, 100 when done, the last value reached if it failed,
+    # None until it is processed. Written by the worker every few seconds
+    # without touching updated_at (see RecordingRepository.set_progress).
+    progress: int | None = Field(default=None, sa_type=SmallInteger)
+    # When the transcription should end, from the pace so far; only while transcribing
+    estimated_finish_at: datetime.datetime | None = Field(
         default=None, sa_type=DateTime(timezone=True)
     )
 

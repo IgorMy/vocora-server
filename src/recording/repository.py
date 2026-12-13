@@ -1,7 +1,7 @@
 import datetime
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -13,10 +13,11 @@ from src.shared.audit_change.repository import BaseRepository
 
 
 class RecordingRepository(BaseRepository[Recording]):
-    # process_log grows on every processing step and segments repeats the
-    # transcription with timestamps: auditing them would only add noise
+    # process_log grows on every processing step, segments repeats the
+    # transcription with timestamps and the progress changes every few seconds
+    # while transcribing: auditing them would only add noise
     ignored_columns: frozenset[str] = frozenset(
-        {"updated_at", "process_log", "segments"}
+        {"updated_at", "process_log", "segments", "progress", "estimated_finish_at"}
     )
 
     def __init__(self, session: AsyncSession) -> None:
@@ -73,6 +74,42 @@ class RecordingRepository(BaseRepository[Recording]):
         await self._update(
             recording_id, data.model_dump(exclude_unset=True), actor=actor
         )
+
+    async def set_progress(
+        self,
+        recording_id: uuid.UUID,
+        version: int,
+        progress: int,
+        estimated_finish_at: datetime.datetime | None,
+    ) -> None:
+        """
+        Writes the progress of a transcription, which happens every few seconds:
+        - no audit and no row lock, unlike update;
+        - updated_at is kept, so the progress doesn't bring the recording back
+          on every sync with updated_since;
+        - only while that version is still transcribing, so a job that
+          finishes late can't write over an overwritten or finished recording.
+        """
+        try:
+            _ = await self.session.execute(
+                update(Recording)
+                .where(
+                    col(Recording.id) == recording_id,
+                    col(Recording.version) == version,
+                    col(Recording.status) == "transcribing",
+                )
+                # Setting updated_at to itself skips its onupdate
+                .values(
+                    progress=progress,
+                    estimated_finish_at=estimated_finish_at,
+                    updated_at=col(Recording.updated_at),
+                )
+            )
+            await self.session.commit()
+        except Exception:
+            # Leaves the session usable for the next write
+            await self.session.rollback()
+            raise
 
     async def soft_delete(self, recording_id: uuid.UUID, *, actor: ACTOR) -> None:
         await self._update(

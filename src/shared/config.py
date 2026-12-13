@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     whisper_device: str = "cpu"  # "cpu" or "cuda"
     whisper_compute_type: str = "int8"  # "int8" on CPU, "float16" on GPU
     whisper_cpu_threads: int = 4
+    # How often the worker saves the progress of a transcription (only if it changed)
+    progress_interval_seconds: float = 1.0
 
     @property
     def whisper_model_path(self) -> Path:

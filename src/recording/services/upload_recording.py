@@ -92,6 +92,8 @@ async def upload_recording_service(
                 downlink_sha256=hashes["downlink"],
                 version=version,
                 status="pending",
+                progress=None,
+                estimated_finish_at=None,
                 audit_request_id=current_audit_request_id.get(),
                 # Uploading new content brings a deleted recording back
                 deleted_at=None,
