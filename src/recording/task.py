@@ -167,7 +167,7 @@ async def _transcribe_with_progress(
         )
         try:
             return await asyncio.to_thread(
-                transcribe_files, language_source, channels, progress.update
+                transcribe_files, language_source, channels, progress
             )
         finally:
             stop.set()
