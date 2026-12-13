@@ -16,12 +16,9 @@ from src.shared.version import DOCS_URL, OPENAPI_URL
 logger = logging.getLogger(__name__)
 
 EXCLUDED_PATH_PREFIXES = (
-    # Docker and monitors hit these constantly; auditing them would flood the table
     "/health",
-    # API docs (Scalar) and the OpenAPI schema it loads
     DOCS_URL,
     OPENAPI_URL,
-    # Browsers request it on their own when opening any page
     "/favicon.ico",
 )
 
@@ -31,7 +28,6 @@ async def _create_audit_request(audit_request: AuditRequest) -> uuid.UUID | None
         async with get_session_factory()() as session:
             _ = await AuditRequestRepository(session).create(audit_request)
     except Exception:
-        # Auditing must never break the request it audits
         logger.exception("Could not create audit request")
         return None
     return audit_request.id
@@ -46,7 +42,6 @@ async def _update_audit_request(
         async with get_session_factory()() as session:
             await AuditRequestRepository(session).update(audit_request_id, data)
     except Exception:
-        # Auditing must never break the request it audits
         logger.exception("Could not update audit request %s", audit_request_id)
 
 
@@ -62,7 +57,6 @@ async def audit_request_middleware(
     def elapsed_ms() -> int:
         return round((time.perf_counter() - started_at) * 1000)
 
-    # getlist keeps every value of repeated params (?tag=a&tag=b)
     query_params: dict[str, JsonValue] = {
         key: [*request.query_params.getlist(key)] for key in request.query_params
     }
@@ -82,9 +76,6 @@ async def audit_request_middleware(
     try:
         response = await call_next(request)
     except Exception as exc:
-        # Unhandled exceptions never come back as a response here: the Exception
-        # handler that turns them into the JSON 500 lives in ServerErrorMiddleware,
-        # outside this middleware. Record the 500 and re-raise so it still runs.
         await _update_audit_request(
             audit_request_id,
             AuditRequestUpdate(
@@ -95,7 +86,6 @@ async def audit_request_middleware(
         )
         raise
 
-    # Any other status (2xx, or errors like 401, 409, 422) arrives as a normal response
     await _update_audit_request(
         audit_request_id,
         AuditRequestUpdate(status_code=response.status_code, duration_ms=elapsed_ms()),

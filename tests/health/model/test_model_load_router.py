@@ -58,7 +58,6 @@ async def test_post_load_test(
     code: int,
     body: dict[str, object],
 ) -> None:
-    """UT-13.11: queued / already running / worker down -> 202 / 409 / 503."""
     override_post(result)
 
     response = await client.post("/health/model/load", headers=auth_headers)
@@ -70,7 +69,6 @@ async def test_post_load_test(
 async def test_post_load_test_rate_limit(
     client: AsyncClient, auth_headers: dict[str, str]
 ) -> None:
-    """UT-13.12: a second POST within a minute -> 429."""
     calls = Calls()
     override_post(LoadTestResponse(status="queued", check_id=CHECK_ID), calls)
 
@@ -130,7 +128,6 @@ async def test_get_load_test(
     code: int,
     body: dict[str, object],
 ) -> None:
-    """UT-13.13: never_run / queued·running·ok / error -> 404 / 200 / 503."""
     override_get(result)
 
     response = await client.get("/health/model/load", headers=auth_headers)
@@ -143,7 +140,6 @@ async def test_get_load_test(
 async def test_load_test_requires_token(
     client: AsyncClient, headers: dict[str, str]
 ) -> None:
-    """UT-13.14: POST and GET without a valid token -> 401, nothing is queued."""
     calls = Calls()
     override_post(LoadTestResponse(status="queued", check_id=CHECK_ID), calls)
     override_get(LoadTestResponse(status="never_run"))

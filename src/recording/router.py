@@ -40,7 +40,7 @@ router = APIRouter(
 )
 @limiter.limit("10/minute")  # pyright: ignore[reportUntypedFunctionDecorator, reportUnknownMemberType]
 async def upload_recording(
-    request: Request,  # pyright: ignore[reportUnusedParameter]  # required by slowapi
+    request: Request,  # pyright: ignore[reportUnusedParameter]
     data: Annotated[UploadRecordingRequest, File()],
     session: SessionDep,
 ):

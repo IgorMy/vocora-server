@@ -43,12 +43,10 @@ def seconds(value: float) -> datetime.timedelta:
 
 
 def test_snapshot_before_transcribing() -> None:
-    """Loading the model and detecting the language can't be measured."""
     assert TranscriptionProgress(memory=SpeedMemory()).snapshot() == (0, None)
 
 
 def test_first_window_without_a_known_speed_waits() -> None:
-    """No speed yet (first transcription after a restart): 0 % and no estimate."""
     clock = Clock()
     progress = TranscriptionProgress(clock, SpeedMemory())
     progress.start(60)
@@ -59,7 +57,6 @@ def test_first_window_without_a_known_speed_waits() -> None:
 
 
 def test_first_window_moves_with_the_remembered_speed() -> None:
-    """2 s per second of speech, from the last transcription: 20 s in is 10 s done."""
     clock = Clock()
     memory = SpeedMemory()
     memory.seconds_per_speech_second = 2.0
@@ -68,12 +65,10 @@ def test_first_window_moves_with_the_remembered_speed() -> None:
     progress.advance(0, 30)
     clock.now = START + seconds(20)
 
-    # 10 of 60 s of speech; the other 50 s take 100 s
     assert progress.snapshot() == (16, clock.now + seconds(100))
 
 
 def test_never_moves_past_the_window_in_progress() -> None:
-    """A window slower than expected holds at its end until its segments come."""
     clock = Clock()
     memory = SpeedMemory()
     memory.seconds_per_speech_second = 2.0
@@ -94,7 +89,6 @@ def test_the_pace_of_this_transcription_replaces_the_remembered_one() -> None:
     clock.now = START + seconds(30)
     progress.advance(30, 60)
 
-    # The first 30 s of speech took 30 s: 1 s per second, kept for the next one
     assert memory.seconds_per_speech_second == 1.0
     assert progress.snapshot() == (50, clock.now + seconds(30))
     clock.now += seconds(15)
@@ -102,7 +96,6 @@ def test_the_pace_of_this_transcription_replaces_the_remembered_one() -> None:
 
 
 def test_keeps_100_for_done() -> None:
-    """Whisper finishing is not the end: the turns are built after it."""
     clock = Clock()
     progress = TranscriptionProgress(clock, SpeedMemory())
     progress.start(60)
@@ -137,15 +130,12 @@ async def test_publish_writes_only_when_the_percent_changes() -> None:
         publish_progress(repository, uuid.uuid4(), 1, progress, stop, 0.01)  # pyright: ignore[reportArgumentType]
     )
 
-    # Several ticks at 0 % (already written by the task): nothing
     await asyncio.sleep(0.05)
     assert repository.writes == []
 
     clock.now = START + seconds(8)
-    # limit == done: nothing to move towards, the percent stays at 40
     progress.advance(4, 4)
     await wait_for_writes(repository, 1)
-    # Same percent for several ticks: still one write
     await asyncio.sleep(0.05)
     stop.set()
     await task
@@ -173,7 +163,6 @@ async def test_publish_stops_right_away() -> None:
 
 
 async def test_publish_survives_a_failed_write() -> None:
-    """Progress must never stop a transcription."""
     repository = FakeProgressRepository(fail=True)
     clock = Clock()
     progress = TranscriptionProgress(clock, SpeedMemory())

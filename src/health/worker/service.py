@@ -14,11 +14,6 @@ logger = logging.getLogger(__name__)
 
 
 def worker_status(snapshot: WorkerSnapshot) -> WorkerStatusResponse:
-    """
-    Decides the worker status from procrastinate's data (RN-11.1, RN-11.2, RN-11.3).
-    Alive = the most recent heartbeat is at most HEARTBEAT_TIMEOUT_SECONDS old.
-    Only jobs of the recording queue count as transcriptions.
-    """
     last_heartbeat = max(snapshot.heartbeats, default=None)
     recording_jobs = [job for job in snapshot.jobs if job.queue == RECORDING_QUEUE]
     pending = sum(job.count for job in recording_jobs if job.status == "todo")
@@ -27,7 +22,6 @@ def worker_status(snapshot: WorkerSnapshot) -> WorkerStatusResponse:
         datetime.timedelta(seconds=HEARTBEAT_TIMEOUT_SECONDS)
     )
     if not alive:
-        # A "doing" job left by a dead worker is not a running transcription
         return WorkerStatusResponse(
             status="down", last_heartbeat=last_heartbeat, pending=pending
         )
@@ -46,7 +40,6 @@ def worker_status(snapshot: WorkerSnapshot) -> WorkerStatusResponse:
 
 
 async def worker_status_service(session: SessionDep) -> WorkerStatusResponse:
-    """Used as a dependency of the router, so tests can replace it."""
     try:
         snapshot = await read_worker_snapshot(session)
     except (SQLAlchemyError, OSError, TimeoutError) as exc:

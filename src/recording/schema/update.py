@@ -7,11 +7,6 @@ from src.recording.constants import EXTENSION_FORMAT, STATUS
 
 
 class RecordingUpdate(BaseModel):
-    """
-    Fields that can change after a recording is created. The call identity
-    (folder, date, contact, direction) is fixed and left out on purpose.
-    """
-
     audio_format: EXTENSION_FORMAT | None = Field(default=None)
     mixed_sha256: str | None = Field(default=None)
     uplink_sha256: str | None = Field(default=None)

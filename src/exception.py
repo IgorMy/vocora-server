@@ -13,7 +13,6 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 
 def rate_limit_response(detail: str, retry_after: int | None) -> JSONResponse:
-    """429 response shared by the per-endpoint and the global rate limits."""
     return JSONResponse(
         status_code=429,
         content=ErrorResponse(detail=f"Too many requests: {detail}").model_dump(),
@@ -25,8 +24,6 @@ async def rate_limit_exceeded_handler(
     request: Request,  # pyright: ignore[reportUnusedParameter]
     exc: Exception,
 ) -> JSONResponse:
-    # Typed as Exception because that is what add_exception_handler accepts;
-    # it is only registered for RateLimitExceeded
     assert isinstance(exc, RateLimitExceeded)
     return rate_limit_response(
         detail=exc.detail,

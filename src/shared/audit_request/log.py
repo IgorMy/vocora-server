@@ -12,7 +12,6 @@ from src.shared.database.engine import get_session_factory
 
 logger = logging.getLogger(__name__)
 
-# Set by the audit middleware for the duration of each audited request
 current_audit_request_id: ContextVar[uuid.UUID | None] = ContextVar(
     "current_audit_request_id", default=None
 )
@@ -21,10 +20,6 @@ current_audit_request_id: ContextVar[uuid.UUID | None] = ContextVar(
 async def audit_log(
     level: LOG_LEVEL, event: str, extra: dict[str, JsonValue] | None = None
 ) -> None:
-    """
-    Logs to stdout and appends the entry to the logs of the current request's audit.
-    Outside an audited request (or if the audit could not be created) it only logs to stdout.
-    """
     logger.log(logging.getLevelNamesMapping()[level], "%s %s", event, extra or "")
 
     audit_request_id = current_audit_request_id.get()
@@ -41,5 +36,4 @@ async def audit_log(
         async with get_session_factory()() as session:
             await AuditRequestRepository(session).add_log(audit_request_id, entry)
     except Exception:
-        # Auditing must never break the request it audits
         logger.exception("Could not add log to audit request %s", audit_request_id)

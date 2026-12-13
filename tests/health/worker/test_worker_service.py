@@ -22,7 +22,6 @@ def snapshot(
 
 
 def test_worker_status_no_workers() -> None:
-    """UT-11.01 · RN-11.1: without any heartbeat the worker is down."""
     result = worker_status(snapshot([]))
 
     assert result.status == "down"
@@ -30,17 +29,14 @@ def test_worker_status_no_workers() -> None:
 
 
 def test_worker_status_heartbeat_expired() -> None:
-    """UT-11.02 · RN-11.1: a heartbeat 61 s old means down."""
     assert worker_status(snapshot([ago(61)])).status == "down"
 
 
 def test_worker_status_heartbeat_at_limit() -> None:
-    """UT-11.03 · RN-11.1: a heartbeat exactly 60 s old still counts as alive."""
     assert worker_status(snapshot([ago(60)])).status == "idle"
 
 
 def test_worker_status_several_workers_one_alive() -> None:
-    """UT-11.04 · RN-11.1: one live worker is enough; the newest heartbeat is reported."""
     result = worker_status(snapshot([ago(300), ago(5)]))
 
     assert result.status == "idle"
@@ -48,12 +44,10 @@ def test_worker_status_several_workers_one_alive() -> None:
 
 
 def test_worker_status_alive_without_jobs() -> None:
-    """UT-11.05 · RN-11.2: alive and nothing running means idle."""
     assert worker_status(snapshot([ago(5)])).status == "idle"
 
 
 def test_worker_status_processing() -> None:
-    """UT-11.06 · RN-11.2: a "doing" job in the recording queue means processing."""
     jobs = [
         QueueJobs(queue="recording", status="doing", count=1, recording_id=RECORDING_ID)
     ]
@@ -65,7 +59,6 @@ def test_worker_status_processing() -> None:
 
 
 def test_worker_status_ignores_other_queues() -> None:
-    """UT-11.07 · RN-11.2: jobs of other queues are not transcriptions."""
     jobs = [
         QueueJobs(queue="model", status="doing", count=1),
         QueueJobs(queue="model", status="todo", count=2),
@@ -78,17 +71,14 @@ def test_worker_status_ignores_other_queues() -> None:
 
 
 def test_worker_status_pending() -> None:
-    """UT-11.08 · RN-11.3: pending counts the "todo" jobs of the recording queue."""
     jobs = [QueueJobs(queue="recording", status="todo", count=3)]
 
     assert worker_status(snapshot([ago(5)], jobs)).pending == 3
 
 
 def test_worker_status_down_with_pending() -> None:
-    """UT-11.09 · RN-11.1, RN-11.3: down still reports the pending jobs."""
     jobs = [
         QueueJobs(queue="recording", status="todo", count=2),
-        # Left "doing" by the dead worker: must not turn the status into processing
         QueueJobs(
             queue="recording", status="doing", count=1, recording_id=RECORDING_ID
         ),
@@ -102,7 +92,6 @@ def test_worker_status_down_with_pending() -> None:
 
 
 async def test_worker_status_service_database_unavailable() -> None:
-    """F-11 caso límite: if Postgres does not answer, 503 instead of hanging."""
 
     class BrokenSession:
         async def execute(self, *_: object) -> None:

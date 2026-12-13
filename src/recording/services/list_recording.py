@@ -14,7 +14,6 @@ async def list_recording_service(
     limit: int,
     offset: int,
 ) -> RecordingPage:
-    # One extra row tells whether there is a next page without a COUNT query
     recordings = await RecordingRepository(session).find(
         updated_since=updated_since, deleted=deleted, limit=limit + 1, offset=offset
     )

@@ -23,10 +23,8 @@ router = APIRouter(dependencies=[Depends(require_token)])
 async def worker_status(
     result: Annotated[WorkerStatusResponse, Depends(worker_status_service)],
 ) -> JSONResponse:
-    """503 when down, so Docker or a monitor can tell from the status code alone."""
     content = result.model_dump(mode="json")
     if result.recording_id is None:
-        # Only "processing" carries the recording, as in the contract
         del content["recording_id"]
     return JSONResponse(
         status_code=503 if result.status == "down" else 200, content=content

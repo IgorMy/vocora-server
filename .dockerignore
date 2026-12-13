@@ -1,4 +1,3 @@
-# Build context of docker/server/Dockerfile (the repository root)
 .git
 .venv
 .env

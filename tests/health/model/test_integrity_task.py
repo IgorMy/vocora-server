@@ -16,7 +16,6 @@ def make_model(root: Path) -> Path:
 
 
 async def test_integrity_check_ok(tmp_path: Path) -> None:
-    """SDU-004 · RN-12.2: an intact model ends as an "ok" integrity check."""
     model_dir = make_model(tmp_path)
     _ = write_manifest(model_dir, "large-v3")
     repository = FakeModelCheckRepository()
@@ -29,7 +28,6 @@ async def test_integrity_check_ok(tmp_path: Path) -> None:
 
 
 async def test_integrity_check_corrupted(tmp_path: Path) -> None:
-    """SDU-004 · RN-12.2: an altered file ends as "corrupted" with that file."""
     model_dir = make_model(tmp_path)
     _ = write_manifest(model_dir, "large-v3")
     _ = (model_dir / "model.bin").write_bytes(b"altered")
@@ -42,7 +40,6 @@ async def test_integrity_check_corrupted(tmp_path: Path) -> None:
 
 
 async def test_integrity_check_without_manifest(tmp_path: Path) -> None:
-    """SDU-004: without a manifest the check ends as an error, not running."""
     repository = FakeModelCheckRepository()
 
     check = await run_integrity_check(repository, make_model(tmp_path), "large-v3")  # pyright: ignore[reportArgumentType]
@@ -54,7 +51,6 @@ async def test_integrity_check_without_manifest(tmp_path: Path) -> None:
 async def test_integrity_check_unexpected_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """SDU-004 criterio de rechazo: an exception never leaves the check running."""
     model_dir = make_model(tmp_path)
     _ = write_manifest(model_dir, "large-v3")
 
@@ -71,5 +67,4 @@ async def test_integrity_check_unexpected_error(
 
 
 def test_integrity_task_in_model_queue() -> None:
-    """SDU-004: the check runs in the model queue, never in recording."""
     assert task.verify_model_integrity.queue == "model"

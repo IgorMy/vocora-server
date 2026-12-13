@@ -34,12 +34,7 @@ def to_response(check: ModelCheck) -> LoadTestResponse:
 async def request_load_test(
     repository: ModelCheckRepository, model: str, worker_alive: bool, defer: Defer
 ) -> LoadTestResponse:
-    """
-    Queues a load test in the worker (RN-13.1). Never two at a time, and never
-    queued without a live worker to run it.
-    """
     if not worker_alive:
-        # Whatever was left queued/running won't finish: close it
         _ = await repository.fail_active("worker_down", kind="load")
         return LoadTestResponse(status="worker_down")
     active = await repository.active("load", model)
@@ -55,7 +50,6 @@ async def request_load_test(
 async def get_load_test(
     repository: ModelCheckRepository, model: str, worker_alive: bool
 ) -> LoadTestResponse:
-    """Last load test (RN-13.2). One left active by a dead worker is closed as error."""
     check = await repository.latest("load", model)
     if check is None:
         return LoadTestResponse(status="never_run")
@@ -82,7 +76,6 @@ def _unavailable(exc: Exception) -> HTTPException:
 
 
 async def request_load_test_service(session: SessionDep) -> LoadTestResponse:
-    """Dependency of POST /health/model/load, so tests can replace it."""
     try:
         return await request_load_test(
             ModelCheckRepository(session),
@@ -95,7 +88,6 @@ async def request_load_test_service(session: SessionDep) -> LoadTestResponse:
 
 
 async def get_load_test_service(session: SessionDep) -> LoadTestResponse:
-    """Dependency of GET /health/model/load, so tests can replace it."""
     try:
         return await get_load_test(
             ModelCheckRepository(session),

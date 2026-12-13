@@ -13,9 +13,6 @@ from src.shared.audit_change.repository import BaseRepository
 
 
 class RecordingRepository(BaseRepository[Recording]):
-    # process_log grows on every processing step, segments repeats the
-    # transcription with timestamps and the progress changes every few seconds
-    # while transcribing: auditing them would only add noise
     ignored_columns: frozenset[str] = frozenset(
         {"updated_at", "process_log", "segments", "progress", "estimated_finish_at"}
     )
@@ -27,7 +24,6 @@ class RecordingRepository(BaseRepository[Recording]):
         return await self.session.get(Recording, recording_id)
 
     async def get_active(self, recording_id: uuid.UUID) -> Recording | None:
-        """Like get, but a soft deleted recording counts as missing."""
         recording = await self.get(recording_id)
         return recording if recording and recording.deleted_at is None else None
 
@@ -39,11 +35,6 @@ class RecordingRepository(BaseRepository[Recording]):
         limit: int,
         offset: int,
     ) -> list[Recording]:
-        """
-        Ordered by updated_at so a client can sync page by page.
-        deleted: "exclude" only active recordings, "include" active and deleted,
-        "only" deleted ones.
-        """
         query = select(Recording)
         if updated_since is not None:
             query = query.where(col(Recording.updated_at) > updated_since)
@@ -70,7 +61,6 @@ class RecordingRepository(BaseRepository[Recording]):
     async def update(
         self, recording_id: uuid.UUID, data: RecordingUpdate, *, actor: ACTOR
     ) -> None:
-        """Updates only the fields that were explicitly set in `data`."""
         await self._update(
             recording_id, data.model_dump(exclude_unset=True), actor=actor
         )
@@ -82,14 +72,6 @@ class RecordingRepository(BaseRepository[Recording]):
         progress: int,
         estimated_finish_at: datetime.datetime | None,
     ) -> None:
-        """
-        Writes the progress of a transcription, which happens every few seconds:
-        - no audit and no row lock, unlike update;
-        - updated_at is kept, so the progress doesn't bring the recording back
-          on every sync with updated_since;
-        - only while that version is still transcribing, so a job that
-          finishes late can't write over an overwritten or finished recording.
-        """
         try:
             _ = await self.session.execute(
                 update(Recording)
@@ -98,7 +80,6 @@ class RecordingRepository(BaseRepository[Recording]):
                     col(Recording.version) == version,
                     col(Recording.status) == "transcribing",
                 )
-                # Setting updated_at to itself skips its onupdate
                 .values(
                     progress=progress,
                     estimated_finish_at=estimated_finish_at,
@@ -107,7 +88,6 @@ class RecordingRepository(BaseRepository[Recording]):
             )
             await self.session.commit()
         except Exception:
-            # Leaves the session usable for the next write
             await self.session.rollback()
             raise
 
