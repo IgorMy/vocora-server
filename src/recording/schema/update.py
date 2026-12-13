@@ -24,6 +24,8 @@ class RecordingUpdate(BaseModel):
     error: str | None = Field(default=None)
     process_log: list[dict[str, JsonValue]] | None = Field(default=None)
     processed_at: datetime.datetime | None = Field(default=None)
+    progress: int | None = Field(default=None)
+    estimated_finish_at: datetime.datetime | None = Field(default=None)
 
     transcription: str | None = Field(default=None)
     segments: list[dict[str, JsonValue]] | None = Field(default=None)

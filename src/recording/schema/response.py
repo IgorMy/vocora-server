@@ -18,6 +18,11 @@ class RecordingSummary(BaseModel):
     contact: str = Field()
     direction: DIRECTION = Field()
     status: STATUS = Field()
+    # 0-100. While transcribing it changes without changing updated_at:
+    # follow it with GET /recording/{id}
+    progress: int | None = Field()
+    # When the transcription should end; only while transcribing
+    estimated_finish_at: datetime.datetime | None = Field()
     duration_seconds: float | None = Field()
     language: str | None = Field()
     version: int = Field()

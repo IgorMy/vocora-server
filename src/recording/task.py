@@ -7,6 +7,7 @@ from procrastinate import RetryStrategy
 from pydantic import JsonValue
 
 from src.recording.constants import SPEAKER
+from src.recording.progress import TranscriptionProgress, publish_progress
 from src.recording.repository import RecordingRepository
 from src.recording.schema.segment import RecordingSegment
 from src.recording.schema.update import RecordingUpdate
@@ -52,6 +53,8 @@ async def process_recording(recording_id: str, version: int) -> None:
                 status="transcribing",
                 attempts=recording.attempts + 1,
                 error=None,
+                progress=0,
+                estimated_finish_at=None,
                 process_log=process_log,
             ),
             actor="system",
@@ -70,8 +73,11 @@ async def process_recording(recording_id: str, version: int) -> None:
                 "uplink": folder / f"uplink{recording.audio_format}",
                 "downlink": folder / f"downlink{recording.audio_format}",
             }
-            language, transcriptions = await asyncio.to_thread(
-                transcribe_files, folder / f"mixed{recording.audio_format}", channels
+            language, transcriptions = await _transcribe_with_progress(
+                recording.id,
+                version,
+                folder / f"mixed{recording.audio_format}",
+                channels,
             )
             segments = _build_turns(transcriptions)
             duration_seconds = max(t.duration_seconds for t in transcriptions.values())
@@ -93,8 +99,12 @@ async def process_recording(recording_id: str, version: int) -> None:
             )
             await repository.update(
                 recording.id,
+                # progress keeps the last value reached: it tells where it failed
                 RecordingUpdate(
-                    status="failed", error=str(exc), process_log=process_log
+                    status="failed",
+                    error=str(exc),
+                    estimated_finish_at=None,
+                    process_log=process_log,
                 ),
                 actor="system",
             )
@@ -117,6 +127,8 @@ async def process_recording(recording_id: str, version: int) -> None:
             recording.id,
             RecordingUpdate(
                 status="done",
+                progress=100,
+                estimated_finish_at=None,
                 transcription=dialogue,
                 segments=[segment.model_dump() for segment in segments],
                 language=language,
@@ -126,6 +138,40 @@ async def process_recording(recording_id: str, version: int) -> None:
             ),
             actor="system",
         )
+
+
+async def _transcribe_with_progress(
+    recording_id: uuid.UUID,
+    version: int,
+    language_source: Path,
+    channels: dict[SPEAKER, Path],
+) -> tuple[str, dict[SPEAKER, Transcription]]:
+    """
+    Runs Whisper in a thread (it is blocking) while a task on the worker loop
+    saves its progress every settings.progress_interval_seconds. The publisher
+    has its own session and, when Whisper ends, is stopped and awaited so a
+    write in flight can't land after the final update.
+    """
+    progress = TranscriptionProgress()
+    stop = asyncio.Event()
+    async with get_session_factory()() as session:
+        publisher = asyncio.create_task(
+            publish_progress(
+                RecordingRepository(session),
+                recording_id,
+                version,
+                progress,
+                stop,
+                settings.progress_interval_seconds,
+            )
+        )
+        try:
+            return await asyncio.to_thread(
+                transcribe_files, language_source, channels, progress.update
+            )
+        finally:
+            stop.set()
+            await publisher
 
 
 def _build_turns(

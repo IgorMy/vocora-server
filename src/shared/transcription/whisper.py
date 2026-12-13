@@ -2,7 +2,7 @@
 # pyright: reportMissingTypeStubs=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 import ctypes
 import gc
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from faster_whisper import WhisperModel, decode_audio
@@ -14,9 +14,14 @@ from src.shared.transcription.schema import (
     Transcription,
 )
 
+# Receives how much of the work is done, from 0.0 to 1.0
+ProgressCallback = Callable[[float], None]
+
 
 def transcribe_files[K](
-    language_source: Path, files: Mapping[K, Path]
+    language_source: Path,
+    files: Mapping[K, Path],
+    on_progress: ProgressCallback | None = None,
 ) -> tuple[str, dict[K, Transcription]]:
     """
     Detects the language on `language_source` and transcribes every file with it.
@@ -24,6 +29,11 @@ def transcribe_files[K](
 
     The model (~3.5 GB) is loaded here and released before returning, so the
     worker only holds that memory while it is transcribing.
+
+    `on_progress` is called from this thread: 0.0 when the first file starts
+    (after loading the model and detecting the language, which can't be
+    measured), then as each segment is transcribed, up to 1.0. Every file
+    weighs the same: the channels of a call last the same.
     """
     model = WhisperModel(
         str(settings.whisper_model_path),
@@ -34,7 +44,10 @@ def transcribe_files[K](
     try:
         language = _detect_language(model, language_source)
         return language, {
-            key: _transcribe(model, path, language) for key, path in files.items()
+            key: _transcribe(
+                model, path, language, _file_progress(on_progress, index, len(files))
+            )
+            for index, (key, path) in enumerate(files.items())
         }
     finally:
         del model
@@ -75,6 +88,15 @@ def _release_memory() -> None:
         pass
 
 
+def _file_progress(
+    on_progress: ProgressCallback | None, index: int, total: int
+) -> ProgressCallback | None:
+    """Turns the progress of the file at `index` into the progress of all of them."""
+    if on_progress is None:
+        return None
+    return lambda fraction: on_progress((index + fraction) / total)
+
+
 def _detect_language(model: WhisperModel, audio: Path) -> str:
     """Looks at up to 3 chunks of 30 s of speech instead of only the first one."""
     samples = decode_audio(str(audio))
@@ -86,21 +108,29 @@ def _detect_language(model: WhisperModel, audio: Path) -> str:
     return language
 
 
-def _transcribe(model: WhisperModel, audio: Path, language: str) -> Transcription:
+def _transcribe(
+    model: WhisperModel,
+    audio: Path,
+    language: str,
+    on_progress: ProgressCallback | None = None,
+) -> Transcription:
     """
     vad_filter skips the silences, which in a single call channel is about half the audio.
     word_timestamps gives the time of every word: a segment can span several
     sentences separated by pauses, too coarse to interleave two channels.
+
+    The progress is how far into the audio the last segment ends: it jumps over
+    the silences VAD skips, so it moves in steps, but never goes back.
     """
+    if on_progress is not None:
+        on_progress(0.0)
     segments, info = model.transcribe(
         str(audio), vad_filter=True, language=language, word_timestamps=True
     )
-    return Transcription(
-        language=info.language,
-        language_probability=info.language_probability,
-        duration_seconds=info.duration,
-        # segments is a lazy generator: the transcription actually runs here
-        segments=[
+    transcribed: list[TranscribedSegment] = []
+    # segments is a lazy generator: the transcription actually runs here
+    for s in segments:
+        transcribed.append(
             TranscribedSegment(
                 start=s.start,
                 end=s.end,
@@ -110,6 +140,14 @@ def _transcribe(model: WhisperModel, audio: Path, language: str) -> Transcriptio
                     for w in s.words or []
                 ],
             )
-            for s in segments
-        ],
+        )
+        if on_progress is not None and info.duration > 0:
+            on_progress(min(s.end / info.duration, 1.0))
+    if on_progress is not None:
+        on_progress(1.0)
+    return Transcription(
+        language=info.language,
+        language_probability=info.language_probability,
+        duration_seconds=info.duration,
+        segments=transcribed,
     )
