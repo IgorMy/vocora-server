@@ -4,8 +4,6 @@ from pydantic import BaseModel, Field
 class TranscribedWord(BaseModel):
     start: float = Field()
     end: float = Field()
-    # As Whisper returns it, with its leading space (" hola"): joining words
-    # back with "".join keeps the original spacing and punctuation
     text: str = Field()
 
 

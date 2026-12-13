@@ -11,17 +11,10 @@ from src.shared.database.table import TableModel
 
 
 class ModelCheck(TableModel, table=True):
-    """
-    Result of a check of the transcription model: integrity (SHA-512 against the
-    manifest, F-12) or load test (F-13). Written by the system, so not audited.
-    """
-
     id: uuid.UUID = Field(default_factory=uuid.uuid7, primary_key=True)
     kind: MODEL_CHECK_KIND = Field(sa_type=String, index=True)
-    # Model checked (WHISPER_MODEL), so a change of model doesn't reuse old results
     model: str = Field(index=True)
     status: MODEL_CHECK_STATUS = Field(sa_type=String)
-    # Files that failed, or the error
     detail: dict[str, JsonValue] | None = Field(
         default=None, sa_column=Column(JSONB, nullable=True)
     )

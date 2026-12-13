@@ -18,8 +18,6 @@ from tests.health.model.fake_repository import FakeModelCheckRepository
 
 
 class Deferred:
-    """Records the load tests queued instead of sending them to procrastinate."""
-
     def __init__(self) -> None:
         self.check_ids: list[uuid.UUID] = []
 
@@ -40,7 +38,6 @@ def load_check(status: str, minutes_ago: int = 0) -> ModelCheck:
 
 
 async def test_request_load_test_queued() -> None:
-    """UT-13.01 · RN-13.1: worker alive and nothing running -> queued."""
     repository = FakeModelCheckRepository()
     deferred = Deferred()
 
@@ -54,7 +51,6 @@ async def test_request_load_test_queued() -> None:
 
 @pytest.mark.parametrize("status", ["queued", "running"])
 async def test_request_load_test_already_running(status: str) -> None:
-    """UT-13.02 · RN-13.1: never two load tests at a time."""
     repository = FakeModelCheckRepository()
     active = await repository.create(load_check(status))
     deferred = Deferred()
@@ -67,7 +63,6 @@ async def test_request_load_test_already_running(status: str) -> None:
 
 
 async def test_request_load_test_worker_down() -> None:
-    """UT-13.03 · RN-13.1: with the worker down nothing is queued."""
     repository = FakeModelCheckRepository()
     deferred = Deferred()
 
@@ -79,13 +74,11 @@ async def test_request_load_test_worker_down() -> None:
 
 
 def test_load_task_in_model_queue() -> None:
-    """UT-13.04 · RNF-13.2: the load test goes to the model queue, not recording."""
     assert model_load_test.queue == "model"
     assert model_load_test.name == "test_model_load"
 
 
 async def test_run_load_test_ok() -> None:
-    """UT-13.05 · RN-13.2: a successful load ends as ok with its duration."""
     repository = FakeModelCheckRepository()
     check = await repository.create(load_check("queued"))
 
@@ -96,7 +89,6 @@ async def test_run_load_test_ok() -> None:
 
 
 async def test_run_load_test_error() -> None:
-    """UT-13.06 · RN-13.2: a failed load ends as error with its cause."""
     repository = FakeModelCheckRepository()
     check = await repository.create(load_check("queued"))
 
@@ -113,7 +105,6 @@ async def test_run_load_test_error() -> None:
 def test_load_and_release_model_frees_memory(
     monkeypatch: pytest.MonkeyPatch, fails: bool
 ) -> None:
-    """UT-13.07 · RN-13.1: the loaded model is released (del + gc.collect)."""
     collected: list[bool] = []
 
     class FakeModel:
@@ -134,14 +125,12 @@ def test_load_and_release_model_frees_memory(
 
 
 async def test_get_load_test_never_run() -> None:
-    """UT-13.08 · RN-13.2: without load tests -> never_run."""
     result = await get_load_test(FakeModelCheckRepository(), "large-v3", True)  # pyright: ignore[reportArgumentType]
 
     assert result.status == "never_run"
 
 
 async def test_get_load_test_latest() -> None:
-    """UT-13.09 · RN-13.2: the most recent load test is returned."""
     repository = FakeModelCheckRepository()
     _ = await repository.create(load_check("error", minutes_ago=10))
     latest = await repository.create(load_check("ok", minutes_ago=1))
@@ -155,7 +144,6 @@ async def test_get_load_test_latest() -> None:
 async def test_other_checks_never_load_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """UT-13.10 · RNF-13.1: worker status, model status and integrity never load it."""
 
     def forbidden(*_: object, **__: object) -> None:
         raise AssertionError("WhisperModel must not be loaded")
@@ -177,7 +165,6 @@ async def test_other_checks_never_load_model(
 
 
 async def test_get_load_test_orphan_closed() -> None:
-    """UT-13.15 · RN-13.2: a running test with the worker down is closed as error."""
     repository = FakeModelCheckRepository()
     check = await repository.create(load_check("running"))
 
@@ -189,7 +176,6 @@ async def test_get_load_test_orphan_closed() -> None:
 
 
 async def test_worker_start_closes_orphans(monkeypatch: pytest.MonkeyPatch) -> None:
-    """UT-13.16 · RN-13.2: on start, the worker closes checks left queued/running."""
     import src.worker
 
     repository = FakeModelCheckRepository()

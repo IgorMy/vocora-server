@@ -3,9 +3,6 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-# pyproject.toml is the single source of the version (bump it with `uv version --bump ...`).
-# It is read directly because, with `package = false`, the project is not installed
-# and importlib.metadata has no version for it.
 _PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
 
 
@@ -24,9 +21,7 @@ def read_version() -> str:
 
 VERSION = read_version()
 
-# URL prefix from the major version (0.1.0 -> /v0): it only changes on breaking releases
 API_PREFIX = f"/v{VERSION.split('.')[0]}"
 
-# API docs live under the versioned prefix too, next to the endpoints they describe
 DOCS_URL = f"{API_PREFIX}/docs"
 OPENAPI_URL = f"{API_PREFIX}/openapi.json"

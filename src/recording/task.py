@@ -29,8 +29,6 @@ async def process_recording(recording_id: str, version: int) -> None:
         repository = RecordingRepository(session)
         recording = await repository.get(uuid.UUID(recording_id))
 
-        # Overwritten after this job was queued (the job for the new version will
-        # process it) or deleted: nothing to do
         if (
             recording is None
             or recording.version != version
@@ -61,14 +59,7 @@ async def process_recording(recording_id: str, version: int) -> None:
         )
 
         try:
-            # Each side of the call has its own channel, so who said what comes
-            # for free: transcribe both and interleave their words by time.
-            # Whisper is blocking, it runs in a thread to keep the worker loop free.
             folder = settings.recordings_dir / recording.folder
-            # The language is detected once on the mixed audio, which has both voices,
-            # and forced on each channel: a channel with little speech (someone who
-            # mostly listens) can't be trusted to detect it and gets transcribed as
-            # gibberish in another language.
             channels: dict[SPEAKER, Path] = {
                 "uplink": folder / f"uplink{recording.audio_format}",
                 "downlink": folder / f"downlink{recording.audio_format}",
@@ -81,7 +72,6 @@ async def process_recording(recording_id: str, version: int) -> None:
             )
             segments = _build_turns(transcriptions)
             duration_seconds = max(t.duration_seconds for t in transcriptions.values())
-            # Readable dialogue: "[01:05] Ana: ..." (uplink is the phone owner)
             dialogue = "\n".join(
                 f"[{int(segment.start) // 60:02d}:{int(segment.start) % 60:02d}] "
                 + f"{'Yo' if segment.speaker == 'uplink' else recording.contact}: "
@@ -99,7 +89,6 @@ async def process_recording(recording_id: str, version: int) -> None:
             )
             await repository.update(
                 recording.id,
-                # progress keeps the last value reached: it tells where it failed
                 RecordingUpdate(
                     status="failed",
                     error=str(exc),
@@ -108,7 +97,6 @@ async def process_recording(recording_id: str, version: int) -> None:
                 ),
                 actor="system",
             )
-            # Re-raised so procrastinate retries the job
             raise
 
         process_log.append(
@@ -146,12 +134,6 @@ async def _transcribe_with_progress(
     language_source: Path,
     channels: dict[SPEAKER, Path],
 ) -> tuple[str, dict[SPEAKER, Transcription]]:
-    """
-    Runs Whisper in a thread (it is blocking) while a task on the worker loop
-    saves its progress every settings.progress_interval_seconds. The publisher
-    has its own session and, when Whisper ends, is stopped and awaited so a
-    write in flight can't land after the final update.
-    """
     progress = TranscriptionProgress()
     stop = asyncio.Event()
     async with get_session_factory()() as session:
@@ -177,12 +159,6 @@ async def _transcribe_with_progress(
 def _build_turns(
     transcriptions: dict[SPEAKER, Transcription],
 ) -> list[RecordingSegment]:
-    """
-    Interleaves the words of both channels by time and groups them into turns.
-    A turn lasts until the other speaker says something, however long the pauses,
-    so "hey" (0 s) and "I'm recording this" (3 s) from one channel don't end up
-    in a single line ahead of the "hey" the other speaker said in between.
-    """
     words: list[tuple[float, float, SPEAKER, str]] = sorted(
         (
             (word.start, word.end, speaker, word.text)

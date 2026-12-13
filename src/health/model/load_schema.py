@@ -18,7 +18,6 @@ class LoadTestResponse(BaseModel):
     error: str | None = Field(default=None)
 
     def to_content(self) -> dict[str, object]:
-        """Body as in the contract: each status carries only its own fields."""
         fields: dict[str, tuple[str, ...]] = {
             "queued": ("check_id", "started_at"),
             "running": ("check_id", "started_at"),

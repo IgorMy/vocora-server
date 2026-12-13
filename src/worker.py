@@ -15,7 +15,6 @@ logger = logging.getLogger(__name__)
 
 
 async def close_orphan_checks() -> None:
-    """Model checks left queued/running by a previous worker can't finish anymore."""
     async with get_session_factory()() as session:
         closed = await ModelCheckRepository(session).fail_active("worker_restarted")
     if closed:
@@ -28,8 +27,6 @@ async def main() -> None:
         async with queue_app.open_async():
             await close_orphan_checks()
             await defer_integrity_check()
-            # Concurrency 1 (procrastinate's default): one job at a time across both
-            # queues, so a model check never runs at the same time as a transcription
             await queue_app.run_worker_async(queues=["recording", MODEL_QUEUE])
     finally:
         await close_database()

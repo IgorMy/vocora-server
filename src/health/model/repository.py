@@ -34,7 +34,6 @@ class ModelCheckRepository:
         return result.scalar_one_or_none()
 
     async def active(self, kind: MODEL_CHECK_KIND, model: str) -> ModelCheck | None:
-        """The check of this kind still queued or running, if any."""
         result = await self.session.execute(
             select(ModelCheck)
             .where(
@@ -77,10 +76,6 @@ class ModelCheckRepository:
         kind: MODEL_CHECK_KIND | None = None,
         check_id: uuid.UUID | None = None,
     ) -> int:
-        """
-        Closes with "error" the checks left queued/running (their worker died), so
-        they never stay active forever. Returns how many were closed.
-        """
         query = update(ModelCheck).where(col(ModelCheck.status).in_(ACTIVE_STATUSES))
         if kind is not None:
             query = query.where(col(ModelCheck.kind) == kind)

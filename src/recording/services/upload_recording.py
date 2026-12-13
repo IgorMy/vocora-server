@@ -43,7 +43,6 @@ async def upload_recording_service(
         },
     )
 
-    # Check if the folder and files already exist and if the content is the same
     if (
         folder.exists()
         and all(file.exists() for file in files.values())
@@ -55,7 +54,6 @@ async def upload_recording_service(
     if folder.exists():
         await audit_log("INFO", "Overwriting existing recording with new content")
 
-    # Write or overwrite the files to the folder
     folder.mkdir(exist_ok=True)
     for name, file in files.items():
         _ = file.write_bytes(content[name])
@@ -81,7 +79,6 @@ async def upload_recording_service(
         )
         version = recording.version
     else:
-        # New content for an existing recording: it has to be processed again
         version = recording.version + 1
         await repository.update(
             recording.id,
@@ -95,7 +92,6 @@ async def upload_recording_service(
                 progress=None,
                 estimated_finish_at=None,
                 audit_request_id=current_audit_request_id.get(),
-                # Uploading new content brings a deleted recording back
                 deleted_at=None,
             ),
             actor="request",
@@ -103,7 +99,6 @@ async def upload_recording_service(
 
     await audit_log("INFO", "Recording saved", {"recording_id": str(recording.id)})
 
-    # lock: jobs of the same recording run one after another, never at the same time
     job_id = await process_recording.configure(lock=str(recording.id)).defer_async(
         recording_id=str(recording.id), version=version
     )

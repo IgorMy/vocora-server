@@ -26,8 +26,6 @@ class FakeInfo:
 
 
 class FakeWhisperModel:
-    """Segments ending at 2.5 s, 5 s (in a silence) and 8 s of a 10 s audio."""
-
     def __init__(self, *_: object, **__: object) -> None:
         pass
 
@@ -57,7 +55,6 @@ class RecordingListener:
         self.advances.append((done, limit))
 
 
-# Speech of each fake file, in samples: "talk" has 0-4 s and 6-10 s, "quiet" none
 SPEECH = {
     "talk": [{"start": 0, "end": 4 * RATE}, {"start": 6 * RATE, "end": 10 * RATE}],
     "quiet": [],
@@ -67,7 +64,6 @@ SPEECH = {
 @pytest.fixture(autouse=True)
 def fake_whisper(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(whisper, "WhisperModel", FakeWhisperModel)
-    # The fake audio is the file's name, so the fake VAD knows which one it is
     monkeypatch.setattr(whisper, "decode_audio", lambda path, **_: Path(path).stem)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
     monkeypatch.setattr(
         whisper,
@@ -77,11 +73,6 @@ def fake_whisper(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_progress_counts_seconds_of_speech(tmp_path: Path) -> None:
-    """
-    Each file has 8 s of speech. The segment ending at 5 s, in the 4-6 s
-    silence, counts the 4 s of speech before it. The window in progress ends
-    30 s later, or at the end of the file's speech if that comes first.
-    """
     listener = RecordingListener()
 
     _ = transcribe_files(
@@ -106,7 +97,6 @@ def test_progress_counts_seconds_of_speech(tmp_path: Path) -> None:
 
 
 def test_a_silent_channel_barely_counts(tmp_path: Path) -> None:
-    """Weights follow the speech, not the audio length: a mostly silent channel used to take half."""
     listener = RecordingListener()
 
     _ = transcribe_files(
@@ -116,7 +106,6 @@ def test_a_silent_channel_barely_counts(tmp_path: Path) -> None:
     )
 
     assert listener.total == 8
-    # The quiet channel never moves the progress
     assert {done for done, _ in listener.advances[:5]} == {0}
     assert listener.advances[-1] == (8, 8)
 

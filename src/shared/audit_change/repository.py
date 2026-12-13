@@ -11,12 +11,6 @@ from src.shared.audit_change.model import AuditChange, AuditedTable
 
 
 class BaseRepository[T: AuditedTable]:
-    """
-    Base for repositories of audited tables: every create and update writes an
-    AuditChange row in the same transaction as the change itself.
-    """
-
-    # Columns that change on every write and would only add noise
     ignored_columns: frozenset[str] = frozenset({"updated_at"})
 
     def __init__(self, session: AsyncSession, model: type[T]) -> None:
@@ -44,10 +38,8 @@ class BaseRepository[T: AuditedTable]:
     async def _update(
         self, record_id: uuid.UUID, values: dict[str, object], *, actor: ACTOR
     ) -> None:
-        """Updates the given columns and records the ones whose value changed."""
         if not values:
             return
-        # Lock the row so the old values can't change before the update
         old = await self.session.get(self.model, record_id, with_for_update=True)
         if old is None:
             return

@@ -17,7 +17,6 @@ _session_factory: async_sessionmaker[AsyncSession] | None = None
 
 
 async def init_database() -> None:
-    """Creates the engine and checks the database is reachable."""
     global _engine, _session_factory
     _engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     _session_factory = async_sessionmaker(_engine, expire_on_commit=False)

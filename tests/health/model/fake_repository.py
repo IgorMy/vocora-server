@@ -7,8 +7,6 @@ from src.health.model.model import ModelCheck
 
 
 class FakeModelCheckRepository:
-    """In-memory ModelCheckRepository: keeps the checks in a dict."""
-
     def __init__(self) -> None:
         self.checks: dict[uuid.UUID, ModelCheck] = {}
 

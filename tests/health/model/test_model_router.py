@@ -20,7 +20,6 @@ def override(result: ModelStatusResponse) -> None:
 async def test_model_router_ok(
     client: AsyncClient, auth_headers: dict[str, str]
 ) -> None:
-    """UT-12.15: ok answers 200 with the contract body."""
     override(
         ModelStatusResponse(
             status="ok",
@@ -42,7 +41,6 @@ async def test_model_router_ok(
 async def test_model_router_present(
     client: AsyncClient, auth_headers: dict[str, str]
 ) -> None:
-    """UT-12.15: present answers 200 with the integrity still pending."""
     override(
         ModelStatusResponse(
             status="present",
@@ -104,7 +102,6 @@ async def test_model_router_unavailable(
     result: ModelStatusResponse,
     body: dict[str, object],
 ) -> None:
-    """UT-12.16: missing / no_manifest / corrupted answer 503 with the contract body."""
     override(result)
 
     response = await client.get("/health/model", headers=auth_headers)
@@ -117,7 +114,6 @@ async def test_model_router_unavailable(
 async def test_model_router_requires_token(
     client: AsyncClient, headers: dict[str, str]
 ) -> None:
-    """UT-12.17: without a valid token the endpoint answers 401."""
     override(ModelStatusResponse(status="no_manifest", model="large-v3"))
 
     response = await client.get("/health/model", headers=headers)

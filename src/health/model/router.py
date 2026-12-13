@@ -29,7 +29,6 @@ router = APIRouter(prefix="/model", dependencies=[Depends(require_token)])
 async def model_status(
     result: Annotated[ModelStatusResponse, Depends(model_status_service)],
 ) -> JSONResponse:
-    """Never loads the model: it only checks files and reads the last check."""
     return JSONResponse(
         status_code=200 if result.status in ("ok", "present") else 503,
         content=result.to_content(),
@@ -55,10 +54,9 @@ _GET_STATUS_CODES = {"never_run": 404, "error": 503}
 )
 @limiter.limit("1/minute")  # pyright: ignore[reportUntypedFunctionDecorator, reportUnknownMemberType]
 async def request_load_test(
-    request: Request,  # pyright: ignore[reportUnusedParameter]  # required by slowapi
+    request: Request,  # pyright: ignore[reportUnusedParameter]
     result: Annotated[LoadTestResponse, Depends(request_load_test_service)],
 ) -> JSONResponse:
-    """Loading the model costs ~3.5 GB of memory: the API only queues the test."""
     return JSONResponse(
         status_code=_POST_STATUS_CODES[result.status], content=result.to_content()
     )

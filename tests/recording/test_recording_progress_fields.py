@@ -10,8 +10,6 @@ from src.recording.schema.response import RecordingDetail, RecordingSummary
 
 
 class RecordingSession:
-    """Keeps the statements instead of running them."""
-
     def __init__(self) -> None:
         self.statements: list[Executable] = []
         self.commits: int = 0

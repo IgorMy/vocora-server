@@ -8,7 +8,6 @@ from typing import NamedTuple, Protocol
 
 logger = logging.getLogger(__name__)
 
-# 100 only once the recording is done: building the turns comes after Whisper
 MAX_TRANSCRIBING_PERCENT = 99
 
 
@@ -32,13 +31,6 @@ def _now() -> datetime.datetime:
 
 
 class SpeedMemory:
-    """
-    Seconds the worker takes to transcribe one second of speech, as measured
-    in the last transcription. It lets the first window of the next one move
-    before any of its segments arrive. Only in memory: lost when the worker
-    restarts, so the first transcription after that moves in windows.
-    """
-
     def __init__(self) -> None:
         self.seconds_per_speech_second: float | None = None
 
@@ -47,16 +39,6 @@ last_speed = SpeedMemory()
 
 
 class TranscriptionProgress:
-    """
-    Progress of one transcription in seconds of speech (ProgressListener of
-    transcribe_files). The Whisper thread calls `start` and `advance`; the
-    event loop reads it with `snapshot`.
-
-    Segments only arrive when a 30 s window ends, so between them the progress
-    moves with the time passed at the measured speed, never past the end of
-    the window in progress, and the real value replaces it when the segments come.
-    """
-
     def __init__(
         self,
         clock: Callable[[], datetime.datetime] = _now,
@@ -64,11 +46,8 @@ class TranscriptionProgress:
     ) -> None:
         self._clock: Callable[[], datetime.datetime] = clock
         self._memory: SpeedMemory = memory
-        # Both threads touch several fields that must be read together
         self._lock: threading.Lock = threading.Lock()
         self._total: float | None = None
-        # When the transcription itself started: loading the model and
-        # detecting the language can't be measured and are left out
         self._started_at: datetime.datetime | None = None
         self._done: float = 0.0
         self._limit: float = 0.0
@@ -84,7 +63,6 @@ class TranscriptionProgress:
             now = self._clock()
             self._done, self._limit, self._advanced_at = done, limit, now
             if done > 0 and self._started_at is not None:
-                # The pace of this transcription replaces the remembered one
                 self._memory.seconds_per_speech_second = (
                     now - self._started_at
                 ).total_seconds() / done
@@ -117,13 +95,6 @@ async def publish_progress(
     stop: asyncio.Event,
     interval_seconds: float,
 ) -> None:
-    """
-    Every `interval_seconds` writes the progress if the percent changed, until
-    `stop` is set. The estimate is only refreshed along with the percent:
-    between steps the one already written still holds.
-    A failed write is logged and skipped: progress must never stop a transcription.
-    """
-    # The task already set 0 when the processing started
     written = 0
     while not stop.is_set():
         try:

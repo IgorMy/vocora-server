@@ -10,12 +10,6 @@ from src.shared.audit_request.schema import AuditRequestUpdate
 
 
 class AuditRequestRepository:
-    """
-    Persists request audits. Every method commits right away, so it must get its
-    own session: the audit has to survive a rollback of the request it records,
-    and logs must reach the database even if the process dies mid-request.
-    """
-
     def __init__(self, session: AsyncSession) -> None:
         self.session: AsyncSession = session
 
@@ -27,7 +21,6 @@ class AuditRequestRepository:
     async def update(
         self, audit_request_id: uuid.UUID, data: AuditRequestUpdate
     ) -> None:
-        """Updates only the fields that were explicitly set in `data`."""
         values = data.model_dump(mode="json", exclude_unset=True)
         if not values:
             return
@@ -39,7 +32,6 @@ class AuditRequestRepository:
         await self.session.commit()
 
     async def add_log(self, audit_request_id: uuid.UUID, entry: LogEntry) -> None:
-        """Appends the entry in the database (`logs || [entry]`) without loading the row."""
         new_entry = [entry.model_dump(mode="json", exclude_none=True)]
         _ = await self.session.execute(
             update(AuditRequest)
