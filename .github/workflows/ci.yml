@@ -1,0 +1,47 @@
+name: CI
+
+# Lint and unit tests. They run on GitHub's machines, never on the home server,
+# so a pull request (even one from a fork) can't execute code there.
+on:
+  pull_request:
+    branches: [main]
+  # Called by deploy-main.yml, so a push to main is tested before it is deployed
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # A new commit on a pull request makes the previous run pointless
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Ruff lint
+        run: uv run ruff check --output-format=github .
+      - name: Ruff format
+        run: uv run ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked
+      # No database, Docker or model needed: tests/conftest.py sets the settings
+      - name: Pytest
+        run: uv run pytest
