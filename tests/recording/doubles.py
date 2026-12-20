@@ -68,6 +68,9 @@ class FakeRepository:
             for name, value in fields.items():
                 setattr(recording, name, value)
 
+    async def set_progress(self, *_: object, **_kw: object) -> None:
+        return None
+
     async def soft_delete(self, recording_id: uuid.UUID, **_: object) -> None:
         self.deleted.append(recording_id)
         recording = await self.get(recording_id)
