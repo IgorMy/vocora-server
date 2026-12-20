@@ -1,7 +1,7 @@
 import datetime
 from pathlib import Path
 
-import faster_whisper
+import faster_whisper  # pyright: ignore[reportMissingTypeStubs]
 import pytest
 
 from src.health.model.model import ModelCheck
@@ -110,7 +110,7 @@ def test_model_status_never_loads_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
 
-    def forbidden(*_: object, **__: object) -> None:
+    def forbidden(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("WhisperModel must not be loaded")
 
     monkeypatch.setattr(faster_whisper, "WhisperModel", forbidden)

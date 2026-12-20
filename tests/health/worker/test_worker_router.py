@@ -82,7 +82,8 @@ async def test_worker_router_only_contract_fields(
 
     response = await client.get("/health/worker", headers=auth_headers)
 
-    assert set(response.json()) <= {
+    body: dict[str, object] = response.json()  # pyright: ignore[reportAny]
+    assert set(body) <= {
         "status",
         "last_heartbeat",
         "recording_id",

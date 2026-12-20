@@ -32,7 +32,7 @@ def test_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
 @pytest.fixture(autouse=True)
 def reset_rate_limits() -> Iterator[None]:
     rate_limit.limiter.reset()
-    rate_limit._global_limiter.storage.reset()  # pyright: ignore[reportPrivateUsage]
+    _ = rate_limit._global_limiter.storage.reset()  # pyright: ignore[reportPrivateUsage]
     yield
 
 

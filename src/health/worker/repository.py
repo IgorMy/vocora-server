@@ -1,4 +1,6 @@
 import asyncio
+import datetime
+from typing import cast
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,18 +23,18 @@ _JOBS = text(
 
 async def read_worker_snapshot(session: AsyncSession) -> WorkerSnapshot:
     async with asyncio.timeout(QUERY_TIMEOUT_SECONDS):
-        now = (await session.execute(_NOW)).scalar_one()
+        now = cast(datetime.datetime, (await session.execute(_NOW)).scalar_one())
         heartbeats = (await session.execute(_HEARTBEATS)).all()
         jobs = (await session.execute(_JOBS)).all()
     return WorkerSnapshot(
         now=now,
-        heartbeats=[row.last_heartbeat for row in heartbeats],
+        heartbeats=[cast(datetime.datetime, row.last_heartbeat) for row in heartbeats],
         jobs=[
             QueueJobs(
-                queue=row.queue_name,
-                status=row.status,
-                count=row.count,
-                recording_id=row.recording_id,
+                queue=cast(str, row.queue_name),
+                status=cast(str, row.status),
+                count=row.count,  # pyright: ignore[reportArgumentType]
+                recording_id=cast(str | None, row.recording_id),
             )
             for row in jobs
         ],

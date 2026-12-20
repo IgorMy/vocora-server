@@ -73,7 +73,7 @@ async def verify_model_integrity(timestamp: int) -> None:  # pyright: ignore[rep
 
 async def defer_integrity_check() -> None:
     try:
-        _ = await verify_model_integrity.defer_async(timestamp=int(time.time()))
+        _ = await verify_model_integrity.defer_async(timestamp=int(time.time()))  # pyright: ignore[reportCallIssue, reportUnknownVariableType]
     except AlreadyEnqueued:
         pass
 

@@ -28,4 +28,6 @@ class LoadTestResponse(BaseModel):
             "never_run": (),
         }
         data = self.model_dump(mode="json")
-        return {"status": self.status} | {k: data[k] for k in fields[self.status]}
+        content: dict[str, object] = {"status": self.status}
+        content.update({k: data[k] for k in fields[self.status]})
+        return content
