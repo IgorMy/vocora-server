@@ -39,26 +39,18 @@ jobs:
           fi
 
       - name: Update code to the tested commit
+        id: update
         run: |
+          previous=$(git rev-parse HEAD)
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
           git fetch origin main
           git merge --ff-only "$GITHUB_SHA"
           git log -1 --oneline
 
-      - name: Build and restart
-        run: make up
-
-      - name: Smoke test
-        run: |
-          port=$(grep -E '^API_PORT=' .env | cut -d= -f2)
-          for _ in $(seq 1 10); do
-            if curl -fsS "http://127.0.0.1:${port}/health/server/live"; then
-              exit 0
-            fi
-            sleep 3
-          done
-          echo "::error::The API is not answering on port ${port}"
-          docker compose -f docker/compose.yaml --env-file .env ps
-          exit 1
+      - name: Build, health checks and rollback
+        env:
+          PREVIOUS_COMMIT: ${{ steps.update.outputs.previous }}
+        run: bash .github/scripts/post_deploy.sh "$PREVIOUS_COMMIT"
 
       - name: Remove dangling images
         if: always()
