@@ -41,7 +41,8 @@ async def upload_recording_service(
         "INFO",
         "Recording received",
         {
-            "folder": folder_name,
+            "date": request.date.isoformat(),
+            "direction": request.direction,
             "sizes": {name: len(data) for name, data in content.items()},
         },
     )
