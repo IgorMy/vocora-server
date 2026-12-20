@@ -272,3 +272,38 @@ async def test_abort_requested_through_real_worker_leaves_recording_untouched(
     [job] = stored_jobs(connector)
     assert job["status"] == "aborted"
     assert job["attempts"] == 1
+
+
+async def test_worker_shutdown_without_abort_request_does_not_mark_failed(
+    monkeypatch: pytest.MonkeyPatch, doubles: Doubles, test_settings: Settings
+) -> None:
+    monkeypatch.setattr(test_settings, "progress_interval_seconds", 0.01)
+    blocking = BlockingTranscriber()
+    monkeypatch.setattr(task, "transcribe_files", blocking)
+
+    def repository_factory(_session: object) -> object:
+        return doubles.repository
+
+    monkeypatch.setattr(task, "RecordingRepository", repository_factory)
+    monkeypatch.setattr(task, "get_session_factory", fake_session_factory)
+    recording = doubles.repository.add(make_recording())
+    app, _ = await queue_process_recording(recording.id, recording.version)
+    worker = app._worker(  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
+        wait=True, shutdown_graceful_timeout=0.1, install_signal_handlers=False
+    )
+
+    async def stop_when_running() -> None:
+        while not blocking.started.is_set():
+            await asyncio.sleep(0.01)
+        worker.stop()
+
+    async with app.open_async():
+        _ = await asyncio.wait_for(
+            asyncio.gather(worker.run(), stop_when_running()), timeout=10
+        )
+
+    assert blocking.stopped.wait(timeout=5)
+    assert recording.status == "transcribing"
+    assert recording.error is None
+    assert recording.transcription is None
+    assert not any(e["event"] == "Processing failed" for e in recording.process_log)
