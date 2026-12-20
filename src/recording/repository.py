@@ -1,7 +1,7 @@
 import datetime
 import uuid
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -97,3 +97,18 @@ class RecordingRepository(BaseRepository[Recording]):
             {"deleted_at": datetime.datetime.now(tz=datetime.UTC)},
             actor=actor,
         )
+
+    async def find_open_job_ids(self, recording_id: uuid.UUID) -> list[int]:
+        result = await self.session.execute(
+            text(
+                """
+                SELECT id FROM procrastinate_jobs
+                WHERE task_name = 'process_recording'
+                  AND status IN ('todo', 'doing')
+                  AND args->>'recording_id' = :recording_id
+                ORDER BY id
+                """
+            ),
+            {"recording_id": str(recording_id)},
+        )
+        return [row[0] for row in result]

@@ -1,8 +1,13 @@
+import asyncio
 import datetime
+import threading
 import uuid
+from collections.abc import Callable
 from pathlib import Path
+from typing import override
 
 import pytest
+from procrastinate.exceptions import JobAborted
 
 from src.recording import task
 from src.recording.constants import SPEAKER
@@ -16,6 +21,7 @@ from src.shared.transcription.schema import (
     Transcription,
 )
 from tests.recording.doubles import (
+    FakeJobContext,
     FakeRepository,
     fake_session_factory,
     make_recording,
@@ -45,6 +51,8 @@ def transcription(
 class Transcriber:
     def __init__(self, error: Exception | None = None) -> None:
         self.error: Exception | None = error
+        self.checkpoints: int = 0
+        self.on_checkpoint: Callable[[int], None] | None = None
         self.calls: list[tuple[Path, dict[SPEAKER, Path]]] = []
         self.result: dict[SPEAKER, Transcription] = {
             "uplink": transcription([(0.0, 0.5, " Hola"), (0.5, 1.0, " qué tal")]),
@@ -57,9 +65,13 @@ class Transcriber:
         self,
         language_source: Path,
         channels: dict[SPEAKER, Path],
-        _progress: TranscriptionProgress,
+        progress: TranscriptionProgress,
     ) -> tuple[str, dict[SPEAKER, Transcription]]:
         self.calls.append((language_source, channels))
+        for index in range(self.checkpoints):
+            progress.advance(float(index), float(index + 1))
+            if self.on_checkpoint is not None:
+                self.on_checkpoint(index)
         if self.error is not None:
             raise self.error
         return "es", self.result
@@ -67,6 +79,7 @@ class Transcriber:
 
 class Scenario:
     def __init__(self, repository: FakeRepository, transcriber: Transcriber) -> None:
+        self.context: FakeJobContext = FakeJobContext()
         self.repository: FakeRepository = repository
         self.transcriber: Transcriber = transcriber
 
@@ -76,7 +89,9 @@ class Scenario:
 
     async def run(self, recording: Recording, version: int | None = None) -> None:
         await process_recording(
-            str(recording.id), recording.version if version is None else version
+            self.context.as_context(),
+            str(recording.id),
+            recording.version if version is None else version,
         )
 
 
@@ -96,7 +111,7 @@ def scenario(monkeypatch: pytest.MonkeyPatch, test_settings: Settings) -> Scenar
 
 
 async def test_discards_unknown_recording(scenario: Scenario) -> None:
-    await process_recording(str(uuid.uuid4()), 1)
+    await process_recording(scenario.context.as_context(), str(uuid.uuid4()), 1)
 
     assert scenario.repository.updates == []
     assert scenario.transcriber.calls == []
@@ -204,6 +219,120 @@ async def test_three_failures_count_attempts_and_end_failed(scenario: Scenario) 
 
     assert process_recording.retry_strategy is not None
     assert getattr(process_recording.retry_strategy, "max_attempts") == 3  # noqa: B009
+
+
+async def test_abort_before_start_discards_without_touching_recording(
+    scenario: Scenario,
+) -> None:
+    scenario.context.aborted = True
+    recording = scenario.add()
+
+    with pytest.raises(JobAborted):
+        await scenario.run(recording)
+
+    assert scenario.repository.updates == []
+    assert scenario.transcriber.calls == []
+    assert recording.status == "pending"
+
+
+async def test_abort_in_progress_stops_without_saving_or_failing(
+    scenario: Scenario,
+) -> None:
+    scenario.transcriber.checkpoints = 3
+    scenario.transcriber.on_checkpoint = lambda index: setattr(
+        scenario.context, "aborted", index == 0
+    )
+    recording = scenario.add()
+
+    with pytest.raises(JobAborted):
+        await scenario.run(recording)
+
+    assert recording.status == "transcribing"
+    assert recording.transcription is None
+    assert recording.error is None
+    assert recording.processed_at is None
+    assert [e["event"] for e in recording.process_log] == ["Processing started"]
+
+
+async def test_abort_after_transcription_discards_result(
+    scenario: Scenario,
+) -> None:
+    scenario.transcriber.checkpoints = 1
+    scenario.transcriber.on_checkpoint = lambda _index: setattr(
+        scenario.context, "abort_after_checks", scenario.context.checks
+    )
+    recording = scenario.add()
+
+    with pytest.raises(JobAborted):
+        await scenario.run(recording)
+
+    assert recording.status == "transcribing"
+    assert recording.transcription is None
+    assert recording.segments is None
+
+
+class BlockingTranscriber(Transcriber):
+    def __init__(self) -> None:
+        super().__init__()
+        self.started: threading.Event = threading.Event()
+        self.release: threading.Event = threading.Event()
+
+    @override
+    def __call__(
+        self,
+        language_source: Path,
+        channels: dict[SPEAKER, Path],
+        progress: TranscriptionProgress,
+    ) -> tuple[str, dict[SPEAKER, Transcription]]:
+        self.started.set()
+        _ = self.release.wait(5)
+        return super().__call__(language_source, channels, progress)
+
+
+async def cancel_running(
+    scenario: Scenario, monkeypatch: pytest.MonkeyPatch, *, abort: bool
+) -> BaseException:
+    blocking = BlockingTranscriber()
+    monkeypatch.setattr(task, "transcribe_files", blocking)
+    recording = scenario.add()
+    running = asyncio.create_task(scenario.run(recording))
+    while not blocking.started.is_set():
+        await asyncio.sleep(0.01)
+    scenario.context.aborted = abort
+    _ = running.cancel()
+    try:
+        await running
+    except BaseException as error:  # noqa: BLE001
+        outcome = error
+    else:
+        raise AssertionError("the task finished without being cancelled")
+    finally:
+        blocking.release.set()
+    assert recording.status == "transcribing"
+    assert recording.error is None
+    assert recording.transcription is None
+    return outcome
+
+
+async def test_cancellation_with_abort_requested_becomes_job_aborted(
+    scenario: Scenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = await cancel_running(scenario, monkeypatch, abort=True)
+
+    assert isinstance(outcome, JobAborted)
+    assert isinstance(outcome.__cause__, asyncio.CancelledError)
+
+
+async def test_cancellation_without_abort_is_reraised_for_retry(
+    scenario: Scenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = await cancel_running(scenario, monkeypatch, abort=False)
+
+    assert isinstance(outcome, asyncio.CancelledError)
+
+
+def test_task_receives_job_context() -> None:
+    assert process_recording.pass_context is True
 
 
 _build_turns = task._build_turns  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
