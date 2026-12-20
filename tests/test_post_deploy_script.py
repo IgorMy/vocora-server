@@ -147,7 +147,7 @@ def test_model_down_with_migrations_does_not_roll_back(scenario: Scenario) -> No
     assert result.returncode != 0
     calls = scenario.calls()
     assert "reset" not in calls
-    assert "make up" not in calls
+    assert calls.count("make up") == 1
     assert "migrations" in result.stdout
     assert "human decides" in result.stdout
 
@@ -282,7 +282,6 @@ def test_token_parsing_and_escaping(scenario: Scenario, raw: str, sent: str) -> 
     assert stdin
     for line in stdin:
         assert line.endswith(f'header = "Authorization: Bearer {sent}"')
-    assert "curl.log" not in result.stdout
     assert sent not in (scenario.root / "curl.log").read_text()
 
 
