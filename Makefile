@@ -1,6 +1,6 @@
 COMPOSE := docker compose -f docker/compose.yaml --env-file .env
 
-.PHONY: database migrate local_dev worker download_model model_manifest up test
+.PHONY: database migrate local_dev worker download_model model_manifest up test test_local
 
 database:
 	$(COMPOSE) up -d --wait --build database
@@ -25,4 +25,8 @@ up:
 	$(COMPOSE) up -d --wait --build
 
 test:
+	docker build -f docker/server/Dockerfile --target test -t vocora-server-test .
+	docker run --rm vocora-server-test
+
+test_local:
 	uv run pytest
