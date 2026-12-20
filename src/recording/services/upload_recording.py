@@ -1,6 +1,6 @@
 import hashlib
 
-from fastapi import Response
+from fastapi import HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.recording.model import Recording
@@ -20,6 +20,9 @@ async def upload_recording_service(
     folder_name = f"{request.date.isoformat()}-{request.contact}-{request.direction}"
 
     folder = settings.recordings_dir / folder_name
+
+    if not folder.resolve().is_relative_to(settings.recordings_dir.resolve()):
+        raise HTTPException(status_code=422, detail="contact: invalid recording folder")
 
     files = {
         "mixed": folder / f"mixed.{request.mixed.filename.split('.')[-1].lower()}",  # pyright: ignore[reportOptionalMemberAccess]
