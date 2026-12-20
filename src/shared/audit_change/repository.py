@@ -67,3 +67,17 @@ class BaseRepository[T: AuditedTable]:
                 )
             )
         await self.session.commit()
+
+    async def _delete(self, record: T, *, actor: ACTOR) -> None:
+        record_id = record.id
+        self.session.add(
+            AuditChange(
+                table_name=self.table_name,
+                record_id=record_id,
+                operation="delete",
+                changes={"id": str(record_id)},
+                actor=actor,
+            )
+        )
+        await self.session.delete(record)
+        await self.session.commit()

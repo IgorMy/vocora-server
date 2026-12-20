@@ -112,3 +112,32 @@ class RecordingRepository(BaseRepository[Recording]):
             {"recording_id": str(recording_id)},
         )
         return [row[0] for row in result]
+
+    async def find_purgeable_ids(self, cutoff: datetime.datetime) -> list[uuid.UUID]:
+        result = await self.session.execute(
+            select(col(Recording.id))
+            .where(
+                col(Recording.deleted_at).is_not(None),
+                col(Recording.deleted_at) < cutoff,
+            )
+            .order_by(col(Recording.deleted_at), col(Recording.id))
+        )
+        return list(result.scalars())
+
+    async def lock_purgeable(
+        self, recording_id: uuid.UUID, cutoff: datetime.datetime
+    ) -> Recording | None:
+        recording = await self.session.get(
+            Recording, recording_id, with_for_update=True, populate_existing=True
+        )
+        if (
+            recording is None
+            or recording.deleted_at is None
+            or recording.deleted_at >= cutoff
+        ):
+            await self.session.rollback()
+            return None
+        return recording
+
+    async def purge(self, recording: Recording, *, actor: ACTOR) -> None:
+        await self._delete(recording, actor=actor)
