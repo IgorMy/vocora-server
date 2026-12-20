@@ -1,64 +1,13 @@
-import uuid
-from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
-from types import SimpleNamespace
 from typing import cast
 
 import pytest
 from httpx import AsyncClient, Response
 
-from src.main import app
-from src.recording.model import Recording
-from src.recording.services import upload_recording
 from src.shared.config import Settings
-from src.shared.database.engine import get_session
+from tests.recording.doubles import Doubles
 
-
-class FakeRepository:
-    store: dict[str, Recording] = {}
-    created: list[Recording] = []
-
-    def __init__(self, _session: object) -> None:
-        pass
-
-    async def get_by_folder(self, folder: str) -> Recording | None:
-        return self.store.get(folder)
-
-    async def create(self, recording: Recording, **_: object) -> Recording:
-        recording.id = uuid.uuid4()
-        self.store[recording.folder] = recording
-        self.created.append(recording)
-        return recording
-
-    async def update(self, *_: object, **_kw: object) -> None:
-        return None
-
-
-class FakeJob:
-    deferred: list[dict[str, object]] = []
-
-    def configure(self, **_: object) -> "FakeJob":
-        return self
-
-    async def defer_async(self, **kwargs: object) -> int:
-        self.deferred.append(kwargs)
-        return 1
-
-
-@pytest.fixture(autouse=True)
-def doubles(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    FakeRepository.store = {}
-    FakeRepository.created = []
-    FakeJob.deferred = []
-
-    async def fake_session() -> AsyncIterator[object]:
-        yield SimpleNamespace()
-
-    app.dependency_overrides[get_session] = fake_session
-    monkeypatch.setattr(upload_recording, "RecordingRepository", FakeRepository)
-    monkeypatch.setattr(upload_recording, "process_recording", FakeJob())
-    yield
-    app.dependency_overrides.clear()
+pytestmark = pytest.mark.usefixtures("doubles")
 
 
 async def upload(
@@ -96,6 +45,7 @@ async def test_rejects_contact_with_control_character(
     auth_headers: dict[str, str],
     test_settings: Settings,
     contact: str,
+    doubles: Doubles,
 ) -> None:
     root = test_settings.recordings_dir
     root.mkdir(parents=True, exist_ok=True)
@@ -110,13 +60,16 @@ async def test_rejects_contact_with_control_character(
     assert "Juan" not in message
     assert list(root.parent.rglob("*.m4a")) == []
     assert list(root.iterdir()) == []
-    assert FakeRepository.created == []
-    assert FakeRepository.store == {}
-    assert FakeJob.deferred == []
+    assert doubles.repository.created == []
+    assert doubles.repository.store == {}
+    assert doubles.job.deferred == []
 
 
 async def test_whitespace_controls_are_normalized(
-    client: AsyncClient, auth_headers: dict[str, str], test_settings: Settings
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    test_settings: Settings,
+    doubles: Doubles,
 ) -> None:
     root: Path = test_settings.recordings_dir
     root.mkdir(parents=True, exist_ok=True)
@@ -124,15 +77,18 @@ async def test_whitespace_controls_are_normalized(
     response = await upload(client, auth_headers, "Juan\tPérez\n")
 
     assert response.status_code == 201
-    assert [r.contact for r in FakeRepository.created] == ["Juan Pérez"]
+    assert [r.contact for r in doubles.repository.created] == ["Juan Pérez"]
     assert [p.name for p in root.iterdir()] == [
         "2026-12-20T10:00:00+00:00-Juan Pérez-incoming"
     ]
-    assert len(FakeJob.deferred) == 1
+    assert len(doubles.job.deferred) == 1
 
 
 async def test_accepts_contact_without_control_characters(
-    client: AsyncClient, auth_headers: dict[str, str], test_settings: Settings
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    test_settings: Settings,
+    doubles: Doubles,
 ) -> None:
     root: Path = test_settings.recordings_dir
     root.mkdir(parents=True, exist_ok=True)
@@ -140,6 +96,6 @@ async def test_accepts_contact_without_control_characters(
     response = await upload(client, auth_headers, "María José 😀")
 
     assert response.status_code == 201
-    assert [r.contact for r in FakeRepository.created] == ["María José 😀"]
+    assert [r.contact for r in doubles.repository.created] == ["María José 😀"]
     assert len(list(root.iterdir())) == 1
-    assert len(FakeJob.deferred) == 1
+    assert len(doubles.job.deferred) == 1
