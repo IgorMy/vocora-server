@@ -250,7 +250,7 @@ async def test_abort_requested_through_real_worker_leaves_recording_untouched(
     monkeypatch.setattr(task, "RecordingRepository", repository_factory)
     monkeypatch.setattr(task, "get_session_factory", fake_session_factory)
     recording = doubles.repository.add(make_recording())
-    app, _ = await queue_process_recording(recording.id, recording.version)
+    app, connector = await queue_process_recording(recording.id, recording.version)
 
     async def delete_when_running() -> None:
         while not blocking.started.is_set():
@@ -269,3 +269,6 @@ async def test_abort_requested_through_real_worker_leaves_recording_untouched(
     assert recording.transcription is None
     assert recording.error is None
     assert not any(e["event"] == "Processing failed" for e in recording.process_log)
+    [job] = stored_jobs(connector)
+    assert job["status"] == "aborted"
+    assert job["attempts"] == 1

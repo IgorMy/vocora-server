@@ -94,6 +94,10 @@ async def process_recording(
             )
         except TranscriptionAborted:
             raise JobAborted from None
+        except asyncio.CancelledError as cancelled:
+            if context.should_abort():
+                raise JobAborted from cancelled
+            raise
         except Exception as exc:
             process_log.append(
                 LogEntry(

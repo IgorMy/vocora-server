@@ -1,7 +1,10 @@
+import asyncio
 import datetime
+import threading
 import uuid
 from collections.abc import Callable
 from pathlib import Path
+from typing import override
 
 import pytest
 from procrastinate.exceptions import JobAborted
@@ -266,6 +269,66 @@ async def test_abort_after_transcription_discards_result(
     assert recording.status == "transcribing"
     assert recording.transcription is None
     assert recording.segments is None
+
+
+class BlockingTranscriber(Transcriber):
+    def __init__(self) -> None:
+        super().__init__()
+        self.started: threading.Event = threading.Event()
+        self.release: threading.Event = threading.Event()
+
+    @override
+    def __call__(
+        self,
+        language_source: Path,
+        channels: dict[SPEAKER, Path],
+        progress: TranscriptionProgress,
+    ) -> tuple[str, dict[SPEAKER, Transcription]]:
+        self.started.set()
+        _ = self.release.wait(5)
+        return super().__call__(language_source, channels, progress)
+
+
+async def cancel_running(
+    scenario: Scenario, monkeypatch: pytest.MonkeyPatch, *, abort: bool
+) -> BaseException:
+    blocking = BlockingTranscriber()
+    monkeypatch.setattr(task, "transcribe_files", blocking)
+    recording = scenario.add()
+    running = asyncio.create_task(scenario.run(recording))
+    while not blocking.started.is_set():
+        await asyncio.sleep(0.01)
+    scenario.context.aborted = abort
+    _ = running.cancel()
+    try:
+        await running
+    except BaseException as error:  # noqa: BLE001
+        outcome = error
+    else:
+        raise AssertionError("the task finished without being cancelled")
+    finally:
+        blocking.release.set()
+    assert recording.status == "transcribing"
+    assert recording.error is None
+    assert recording.transcription is None
+    return outcome
+
+
+async def test_cancellation_with_abort_requested_becomes_job_aborted(
+    scenario: Scenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = await cancel_running(scenario, monkeypatch, abort=True)
+
+    assert isinstance(outcome, JobAborted)
+    assert isinstance(outcome.__cause__, asyncio.CancelledError)
+
+
+async def test_cancellation_without_abort_is_reraised_for_retry(
+    scenario: Scenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = await cancel_running(scenario, monkeypatch, abort=False)
+
+    assert isinstance(outcome, asyncio.CancelledError)
 
 
 def test_task_receives_job_context() -> None:
