@@ -40,5 +40,22 @@ jobs:
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked
-      - name: Pytest
-        run: uv run pytest
+      - name: Pytest with coverage
+        run: uv run pytest --cov
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Bandit
+        run: uv run bandit -c pyproject.toml -r src -ll
+      - name: Pip-audit
+        run: |
+          uv export --frozen --no-emit-project --no-hashes -o "$RUNNER_TEMP/requirements-audit.txt"
+          uv run pip-audit -r "$RUNNER_TEMP/requirements-audit.txt" --no-deps --disable-pip

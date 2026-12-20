@@ -1,6 +1,6 @@
 [project]
 name = "vocora-server"
-version = "0.6.9"
+version = "0.6.10"
 description = "Add your description here"
 readme = "README.md"
 authors = [
@@ -35,9 +35,12 @@ ban-relative-imports = "all"
 
 [dependency-groups]
 dev = [
+    "bandit==1.9.4",
     "basedpyright==1.40.2",
+    "pip-audit==2.10.1",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
+    "pytest-cov==7.1.0",
     "ruff==0.15.22",
 ]
 
@@ -51,3 +54,13 @@ typeCheckingMode = "recommended"
 pythonVersion = "3.14"
 include = ["src", "tests"]
 failOnWarnings = true
+
+[tool.coverage.run]
+source = ["src"]
+
+[tool.coverage.report]
+fail_under = 88
+show_missing = true
+
+[tool.bandit]
+exclude_dirs = ["tests"]
