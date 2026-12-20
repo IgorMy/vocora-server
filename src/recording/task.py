@@ -3,11 +3,16 @@ import datetime
 import uuid
 from pathlib import Path
 
-from procrastinate import RetryStrategy
+from procrastinate import JobContext, RetryStrategy
+from procrastinate.exceptions import JobAborted
 from pydantic import JsonValue
 
 from src.recording.constants import SPEAKER
-from src.recording.progress import TranscriptionProgress, publish_progress
+from src.recording.progress import (
+    TranscriptionAborted,
+    TranscriptionProgress,
+    publish_progress,
+)
 from src.recording.repository import RecordingRepository
 from src.recording.schema.segment import RecordingSegment
 from src.recording.schema.update import RecordingUpdate
@@ -23,8 +28,14 @@ from src.shared.transcription.whisper import transcribe_files
     name="process_recording",
     queue="recording",
     retry=RetryStrategy(max_attempts=3, exponential_wait=10),
+    pass_context=True,
 )
-async def process_recording(recording_id: str, version: int) -> None:
+async def process_recording(
+    context: JobContext, recording_id: str, version: int
+) -> None:
+    if context.should_abort():
+        raise JobAborted
+
     async with get_session_factory()() as session:
         repository = RecordingRepository(session)
         recording = await repository.get(uuid.UUID(recording_id))
@@ -67,9 +78,12 @@ async def process_recording(recording_id: str, version: int) -> None:
             language, transcriptions = await _transcribe_with_progress(
                 recording.id,
                 version,
+                context,
                 folder / f"mixed{recording.audio_format}",
                 channels,
             )
+            if context.should_abort():
+                raise TranscriptionAborted
             segments = _build_turns(transcriptions)
             duration_seconds = max(t.duration_seconds for t in transcriptions.values())
             dialogue = "\n".join(
@@ -78,6 +92,12 @@ async def process_recording(recording_id: str, version: int) -> None:
                 + segment.text
                 for segment in segments
             )
+        except TranscriptionAborted:
+            raise JobAborted from None
+        except asyncio.CancelledError as cancelled:
+            if context.should_abort():
+                raise JobAborted from cancelled
+            raise
         except Exception as exc:
             process_log.append(
                 LogEntry(
@@ -131,10 +151,11 @@ async def process_recording(recording_id: str, version: int) -> None:
 async def _transcribe_with_progress(
     recording_id: uuid.UUID,
     version: int,
+    context: JobContext,
     language_source: Path,
     channels: dict[SPEAKER, Path],
 ) -> tuple[str, dict[SPEAKER, Transcription]]:
-    progress = TranscriptionProgress()
+    progress = TranscriptionProgress(should_abort=context.should_abort)
     stop = asyncio.Event()
     async with get_session_factory()() as session:
         publisher = asyncio.create_task(

@@ -21,6 +21,10 @@ class ProgressRepository(Protocol):
     ) -> None: ...
 
 
+class TranscriptionAborted(Exception):
+    pass
+
+
 class ProgressSnapshot(NamedTuple):
     percent: int
     estimated_finish_at: datetime.datetime | None
@@ -43,7 +47,9 @@ class TranscriptionProgress:
         self,
         clock: Callable[[], datetime.datetime] = _now,
         memory: SpeedMemory = last_speed,
+        should_abort: Callable[[], bool] = lambda: False,
     ) -> None:
+        self._should_abort: Callable[[], bool] = should_abort
         self._clock: Callable[[], datetime.datetime] = clock
         self._memory: SpeedMemory = memory
         self._lock: threading.Lock = threading.Lock()
@@ -53,12 +59,18 @@ class TranscriptionProgress:
         self._limit: float = 0.0
         self._advanced_at: datetime.datetime | None = None
 
+    def _check_abort(self) -> None:
+        if self._should_abort():
+            raise TranscriptionAborted
+
     def start(self, total: float) -> None:
+        self._check_abort()
         with self._lock:
             self._total = total
             self._started_at = self._advanced_at = self._clock()
 
     def advance(self, done: float, limit: float) -> None:
+        self._check_abort()
         with self._lock:
             now = self._clock()
             self._done, self._limit, self._advanced_at = done, limit, now

@@ -6,6 +6,7 @@ import pytest
 
 from src.recording.progress import (
     SpeedMemory,
+    TranscriptionAborted,
     TranscriptionProgress,
     publish_progress,
 )
@@ -181,3 +182,17 @@ async def test_publish_survives_a_failed_write() -> None:
     await task
 
     assert repository.writes[0][0] == 50
+
+
+def test_progress_raises_when_abort_requested() -> None:
+    aborted = False
+    progress = TranscriptionProgress(
+        Clock(), SpeedMemory(), should_abort=lambda: aborted
+    )
+    progress.start(10.0)
+    progress.advance(1.0, 2.0)
+
+    aborted = True
+
+    with pytest.raises(TranscriptionAborted):
+        progress.advance(2.0, 3.0)
