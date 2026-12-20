@@ -57,5 +57,5 @@ jobs:
         run: uv run bandit -c pyproject.toml -r src -ll
       - name: Pip-audit
         run: |
-          uv export --frozen --no-emit-project --no-hashes -o requirements-audit.txt
-          uv run pip-audit -r requirements-audit.txt --no-deps --disable-pip
+          uv export --frozen --no-emit-project --no-hashes -o "$RUNNER_TEMP/requirements-audit.txt"
+          uv run pip-audit -r "$RUNNER_TEMP/requirements-audit.txt" --no-deps --disable-pip
