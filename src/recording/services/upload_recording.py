@@ -1,4 +1,6 @@
 import hashlib
+import os
+import uuid
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -24,6 +26,8 @@ async def _copy_in_chunks(upload: UploadFile, destination: Path) -> tuple[int, s
             _ = output.write(chunk)
             digest.update(chunk)
             size += len(chunk)
+        output.flush()
+        os.fsync(output.fileno())
     return size, digest.hexdigest()
 
 
@@ -74,7 +78,8 @@ async def upload_recording_service(
         "downlink": request.downlink,
     }
     partials = {
-        name: file.with_name(file.name + PARTIAL_SUFFIX) for name, file in files.items()
+        name: file.with_name(f"{file.name}.{uuid.uuid4().hex}{PARTIAL_SUFFIX}")
+        for name, file in files.items()
     }
 
     try:

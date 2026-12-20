@@ -1,8 +1,9 @@
+import asyncio
 import hashlib
 from pathlib import Path
 
 import pytest
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from starlette.datastructures import UploadFile
 
 from src.recording.services import upload_recording
@@ -157,3 +158,50 @@ async def test_failed_first_upload_leaves_no_folder(
     with pytest.raises(OSError):
         _ = await upload(client, auth_headers)
     assert list(root.iterdir()) == []
+
+
+async def test_concurrent_uploads_of_same_call_never_mix_bytes(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    root: Path,
+    doubles: Doubles,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(upload_recording, "CHUNK_SIZE", 4)
+    real_read = UploadFile.read
+
+    async def yielding(self: UploadFile, size: int = -1) -> bytes:
+        await asyncio.sleep(0)
+        return await real_read(self, size)
+
+    monkeypatch.setattr(UploadFile, "read", yielding)
+    variants = (b"-AAAAAAAAAAAA", b"-BBBBBBBBBBBB")
+
+    async def send(suffix: bytes) -> Response:
+        return await upload(client, auth_headers, audios(suffix))
+
+    responses = await asyncio.gather(*(send(suffix) for suffix in variants))
+
+    assert all(r.status_code in (200, 201) for r in responses)
+    folder = root / FOLDER
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "downlink.m4a",
+        "mixed.m4a",
+        "uplink.m4a",
+    ]
+    for name in NAMES:
+        expected = [f"audio-{name}".encode() + suffix for suffix in variants]
+        assert (folder / f"{name}.m4a").read_bytes() in expected
+
+    stored = doubles.repository.created[0]
+    final = {
+        "mixed": stored.mixed_sha256,
+        "uplink": stored.uplink_sha256,
+        "downlink": stored.downlink_sha256,
+    }
+    if doubles.repository.updates:
+        fields = doubles.repository.updates[-1][1]
+        final = {name: str(fields[f"{name}_sha256"]) for name in NAMES}
+    for name in NAMES:
+        content = (folder / f"{name}.m4a").read_bytes()
+        assert final[name] == hashlib.sha256(content).hexdigest()
