@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     whisper_cpu_threads: int = 4
     progress_interval_seconds: float = 1.0
 
+    recording_purge_days: int = 30
+
     @property
     def whisper_model_path(self) -> Path:
         return self.whisper_model_dir / self.whisper_model

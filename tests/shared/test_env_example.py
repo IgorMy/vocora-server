@@ -34,3 +34,8 @@ def test_env_example_secrets_are_empty() -> None:
     documented = read_env_example()
     assert documented["API_TOKEN"] == ""
     assert documented["POSTGRES_PASSWORD"] == ""
+
+
+def test_env_example_documents_recording_purge_days() -> None:
+    documented = read_env_example()
+    assert documented["RECORDING_PURGE_DAYS"] == "30"
