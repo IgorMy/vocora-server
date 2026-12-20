@@ -20,6 +20,23 @@ class UploadRecordingRequest(BaseModel):
     date: Annotated[datetime.datetime, Form()]
     direction: Annotated[DIRECTION, Form()]
 
+    @field_validator("contact")
+    @classmethod
+    def validate_contact(cls, value: str) -> str:
+        normalized = " ".join(value.split())
+        if not normalized:
+            raise ValueError("contact: must not be empty")
+        if "/" in normalized or "\\" in normalized or ".." in normalized:
+            raise ValueError("contact: contains forbidden characters")
+        return normalized
+
+    @field_validator("date")
+    @classmethod
+    def validate_date(cls, value: datetime.datetime) -> datetime.datetime:
+        if value.tzinfo is None:
+            return value.replace(tzinfo=datetime.UTC)
+        return value.astimezone(datetime.UTC)
+
     @field_validator("mixed")
     @classmethod
     def validate_audio_extension(cls, value: UploadFile) -> UploadFile:
