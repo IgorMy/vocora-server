@@ -4,7 +4,12 @@ from types import SimpleNamespace
 import pytest
 
 from src.main import app
-from src.recording.services import upload_recording
+from src.recording.services import (
+    delete_recording,
+    get_recording,
+    list_recording,
+    upload_recording,
+)
 from src.shared.audit_request import log as audit_log_module
 from src.shared.audit_request import middleware as audit_middleware
 from src.shared.database.engine import get_session
@@ -32,7 +37,8 @@ def doubles(monkeypatch: pytest.MonkeyPatch) -> Iterator[Doubles]:
     def audit_request_repository(_session: object) -> FakeAuditRepository:
         return audit_repository
 
-    monkeypatch.setattr(upload_recording, "RecordingRepository", recording_repository)
+    for service in (upload_recording, list_recording, get_recording, delete_recording):
+        monkeypatch.setattr(service, "RecordingRepository", recording_repository)
     monkeypatch.setattr(upload_recording, "process_recording", doubles.job)
     for module in (audit_log_module, audit_middleware):
         monkeypatch.setattr(module, "AuditRequestRepository", audit_request_repository)

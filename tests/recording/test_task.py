@@ -15,7 +15,11 @@ from src.shared.transcription.schema import (
     TranscribedWord,
     Transcription,
 )
-from tests.recording.doubles import FakeRepository, fake_session_factory
+from tests.recording.doubles import (
+    FakeRepository,
+    fake_session_factory,
+    make_recording,
+)
 
 
 def transcription(
@@ -36,22 +40,6 @@ def transcription(
         if words
         else [],
     )
-
-
-def make_recording(**overrides: object) -> Recording:
-    recording = Recording(
-        folder="2026-12-20T10:00:00+00:00-Juan-incoming",
-        date=datetime.datetime(2026, 12, 20, 10, tzinfo=datetime.UTC),
-        contact="Juan",
-        direction="incoming",
-        audio_format=".m4a",
-        mixed_sha256="a",
-        uplink_sha256="b",
-        downlink_sha256="c",
-    )
-    for name, value in overrides.items():
-        setattr(recording, name, value)
-    return recording
 
 
 class Transcriber:

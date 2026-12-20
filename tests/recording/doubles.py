@@ -11,6 +11,22 @@ from src.recording.schema.update import RecordingUpdate
 from src.shared.audit_request.model import AuditRequest, LogEntry
 
 
+def make_recording(**overrides: object) -> Recording:
+    recording = Recording(
+        folder="2026-12-20T10:00:00+00:00-Juan-incoming",
+        date=datetime.datetime(2026, 12, 20, 10, tzinfo=datetime.UTC),
+        contact="Juan",
+        direction="incoming",
+        audio_format=".m4a",
+        mixed_sha256="a",
+        uplink_sha256="b",
+        downlink_sha256="c",
+    )
+    for name, value in overrides.items():
+        setattr(recording, name, value)
+    return recording
+
+
 class FakeRepository:
     def __init__(self, *_: object) -> None:
         self.store: dict[str, Recording] = {}
