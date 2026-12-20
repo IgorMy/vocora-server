@@ -8,5 +8,9 @@ queue_app = procrastinate.App(
             hide_password=False
         ),
     ),
-    import_paths=["src.recording.task", "src.health.model.task"],
+    import_paths=[
+        "src.recording.task",
+        "src.recording.purge",
+        "src.health.model.task",
+    ],
 )

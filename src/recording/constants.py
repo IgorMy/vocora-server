@@ -6,3 +6,5 @@ DIRECTION = Literal["incoming", "outgoing", "call"]
 STATUS = Literal["pending", "transcribing", "embedding", "done", "failed"]
 SPEAKER = Literal["uplink", "downlink"]
 DELETED_FILTER = Literal["exclude", "include", "only"]
+
+PURGE_CRON = "30 3 * * *"
