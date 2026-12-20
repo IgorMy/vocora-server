@@ -39,6 +39,8 @@ class FakeRepository:
         self.deleted: list[uuid.UUID] = []
         self.open_jobs: dict[uuid.UUID, list[int]] = {}
         self.purged: list[uuid.UUID] = []
+        self.calls: list[str] = []
+        self.on_lock_folder: Callable[[str], None] | None = None
         self.on_lock: Callable[[Recording], None] | None = None
         self.purge_error: Exception | None = None
 
@@ -74,6 +76,12 @@ class FakeRepository:
         return found[offset : offset + limit]
 
     async def get_by_folder(self, folder: str) -> Recording | None:
+        return self.store.get(folder)
+
+    async def lock_by_folder(self, folder: str) -> Recording | None:
+        self.calls.append("lock_by_folder")
+        if self.on_lock_folder is not None:
+            self.on_lock_folder(folder)
         return self.store.get(folder)
 
     async def create(self, recording: Recording, **_: object) -> Recording:

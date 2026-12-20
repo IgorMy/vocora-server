@@ -21,10 +21,10 @@ class UnsafeFolderError(Exception):
 
 def resolve_inside(root: Path, folder: str) -> Path:
     resolved_root = root.resolve()
-    resolved = (root / folder).resolve()
-    if resolved == resolved_root or not resolved.is_relative_to(resolved_root):
+    candidate = resolved_root / folder
+    if candidate.parent != resolved_root or candidate.is_symlink():
         raise UnsafeFolderError
-    return resolved
+    return candidate
 
 
 def remove_folder(root: Path, folder: str) -> None:
@@ -77,15 +77,22 @@ async def purge_deleted_recordings(now: datetime.datetime | None = None) -> int:
         candidates = await RecordingRepository(session).find_purgeable_ids(cutoff)
 
     purged = 0
+    failed = 0
     for recording_id in candidates:
         try:
             if await purge_one(recording_id, cutoff):
                 purged += 1
         except Exception as exc:
+            failed += 1
             logger.error(
                 "Purge of recording %s failed (%s)", recording_id, type(exc).__name__
             )
-    logger.info("Purged %s of %s candidate recordings", purged, len(candidates))
+    logger.info(
+        "Purged %s of %s candidate recordings (%s failed)",
+        purged,
+        len(candidates),
+        failed,
+    )
     partials = await asyncio.to_thread(
         remove_orphan_partials, settings.recordings_dir, moment.timestamp()
     )

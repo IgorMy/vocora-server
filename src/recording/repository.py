@@ -55,6 +55,15 @@ class RecordingRepository(BaseRepository[Recording]):
         )
         return result.scalar_one_or_none()
 
+    async def lock_by_folder(self, folder: str) -> Recording | None:
+        result = await self.session.execute(
+            select(Recording)
+            .where(col(Recording.folder) == folder)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
     async def create(self, recording: Recording, *, actor: ACTOR) -> Recording:
         return await self._create(recording, actor=actor)
 

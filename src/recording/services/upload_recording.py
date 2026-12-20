@@ -70,6 +70,11 @@ async def upload_recording_service(
         / f"downlink.{request.downlink.filename.split('.')[-1].lower()}",  # pyright: ignore[reportOptionalMemberAccess]
     }
 
+    repository = RecordingRepository(session)
+    previous = await repository.get_by_folder(folder_name)
+    if previous is not None and previous.deleted_at is not None:
+        _ = await repository.lock_by_folder(folder_name)
+
     existed = folder.exists()
     folder.mkdir(exist_ok=True)
     uploads = {
@@ -121,7 +126,6 @@ async def upload_recording_service(
         raise
 
     audio_format = files["mixed"].suffix
-    repository = RecordingRepository(session)
     recording = await repository.get_by_folder(folder_name)
     if recording is None:
         recording = await repository.create(

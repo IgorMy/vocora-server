@@ -249,3 +249,27 @@ def test_partial_removal_error_is_logged_and_skipped(
         assert purge.remove_orphan_partials(root, NOW.timestamp()) == 0
 
     assert "Could not remove an orphan partial file" in caplog.text
+
+
+def test_resolve_inside_rejects_nested_and_symlinked_folders(
+    test_settings: Settings,
+) -> None:
+    root = test_settings.recordings_dir
+    (root / "other").mkdir()
+    (root / "link").symlink_to(root / "other", target_is_directory=True)
+    for folder in ("a/b", "other/..", "link"):
+        with pytest.raises(UnsafeFolderError):
+            _ = resolve_inside(root, folder)
+    assert (root / "other").exists()
+
+
+async def test_final_log_counts_failures_without_ids_or_paths(
+    doubles: Doubles, test_settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    _ = add_recording(doubles, test_settings, "a", 40)
+    doubles.repository.purge_error = RuntimeError("x")
+
+    with caplog.at_level("INFO"):
+        _ = await purge.purge_deleted_recordings(NOW)
+
+    assert "Purged 0 of 1 candidate recordings (1 failed)" in caplog.text
