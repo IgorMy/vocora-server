@@ -1,4 +1,5 @@
 import datetime
+import os
 from pathlib import Path
 
 import pytest
@@ -181,3 +182,70 @@ def test_purge_task_is_registered_and_periodic() -> None:
 
     assert "src.recording.purge" in queue_app.import_paths
     assert purge.purge_recordings_task.name == "purge_deleted_recordings"
+
+
+def make_partial(path: Path, age_hours: float) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _ = path.write_bytes(b"x")
+    stamp = NOW.timestamp() - age_hours * 3600
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+async def test_removes_old_partials_and_keeps_recent_ones(
+    doubles: Doubles, test_settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    root = test_settings.recordings_dir
+    old = make_partial(root / "call" / "mixed.m4a.0a1b.part", 48)
+    recent = make_partial(root / "call" / "uplink.m4a.2c3d.part", 1)
+    other = make_partial(root / "call" / "downlink.m4a", 48)
+
+    with caplog.at_level("INFO"):
+        _ = await purge.purge_deleted_recordings(NOW)
+
+    assert not old.exists()
+    assert recent.exists()
+    assert other.exists()
+    assert "Removed 1 orphan partial files" in caplog.text
+    assert "mixed.m4a" not in caplog.text
+    assert doubles.repository.store == {}
+
+
+@pytest.mark.usefixtures("doubles")
+async def test_partials_do_not_follow_symlinks(
+    test_settings: Settings, tmp_path: Path
+) -> None:
+    root = test_settings.recordings_dir
+    outside_dir = tmp_path / "outside"
+    target = make_partial(outside_dir / "x.m4a.1.part", 72)
+    (root / "link").symlink_to(outside_dir, target_is_directory=True)
+    file_link = root / "file.m4a.2.part"
+    file_link.symlink_to(target)
+
+    assert purge.remove_orphan_partials(root, NOW.timestamp()) == 0
+
+    assert target.exists()
+    assert file_link.is_symlink()
+
+
+def test_partials_with_missing_root_returns_zero(tmp_path: Path) -> None:
+    assert purge.remove_orphan_partials(tmp_path / "none", NOW.timestamp()) == 0
+
+
+def test_partial_removal_error_is_logged_and_skipped(
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    root = test_settings.recordings_dir
+    _ = make_partial(root / "a.1.part", 72)
+
+    def refuse(_self: Path) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+
+    with caplog.at_level("WARNING"):
+        assert purge.remove_orphan_partials(root, NOW.timestamp()) == 0
+
+    assert "Could not remove an orphan partial file" in caplog.text

@@ -1,11 +1,12 @@
 import asyncio
 import datetime
 import logging
+import os
 import shutil
 import uuid
 from pathlib import Path
 
-from src.recording.constants import PURGE_CRON
+from src.recording.constants import PARTIAL_MAX_AGE_SECONDS, PARTIAL_SUFFIX, PURGE_CRON
 from src.recording.repository import RecordingRepository
 from src.shared.config import settings
 from src.shared.database.engine import get_session_factory
@@ -30,6 +31,30 @@ def remove_folder(root: Path, folder: str) -> None:
     resolved = resolve_inside(root, folder)
     if resolved.exists():
         shutil.rmtree(resolved)
+
+
+def remove_orphan_partials(root: Path, now: float) -> int:
+    resolved_root = root.resolve()
+    if not resolved_root.is_dir():
+        return 0
+    removed = 0
+    for directory, _dirs, files in os.walk(resolved_root, followlinks=False):
+        parent = Path(directory)
+        if not parent.resolve().is_relative_to(resolved_root):
+            continue
+        for name in files:
+            if not name.endswith(PARTIAL_SUFFIX):
+                continue
+            path = parent / name
+            try:
+                info = path.lstat()
+                if path.is_symlink() or now - info.st_mtime <= PARTIAL_MAX_AGE_SECONDS:
+                    continue
+                path.unlink()
+                removed += 1
+            except OSError:
+                logger.warning("Could not remove an orphan partial file")
+    return removed
 
 
 async def purge_one(recording_id: uuid.UUID, cutoff: datetime.datetime) -> bool:
@@ -59,6 +84,10 @@ async def purge_deleted_recordings(now: datetime.datetime | None = None) -> int:
         except Exception:
             logger.exception("Purge of recording %s failed", recording_id)
     logger.info("Purged %s of %s candidate recordings", purged, len(candidates))
+    partials = await asyncio.to_thread(
+        remove_orphan_partials, settings.recordings_dir, moment.timestamp()
+    )
+    logger.info("Removed %s orphan partial files", partials)
     return purged
 
 
