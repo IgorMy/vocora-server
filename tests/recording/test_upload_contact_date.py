@@ -83,3 +83,38 @@ async def test_service_rejects_folder_outside_recordings_dir(
 
     assert info.value.status_code == 422
     assert list(outside.iterdir()) == []
+
+
+async def test_received_event_logs_date_direction_and_sizes_without_contact(
+    test_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_settings.recordings_dir.mkdir()
+    request = make_request("Ana García", "2026-12-20T12:00:00+02:00")
+    events: list[tuple[str, str, dict[str, object] | None]] = []
+
+    class Stop(Exception):
+        pass
+
+    async def fake_audit_log(
+        level: str, message: str, data: dict[str, object] | None = None
+    ) -> None:
+        events.append((level, message, data))
+        raise Stop
+
+    monkeypatch.setattr(upload_recording, "audit_log", fake_audit_log)
+
+    with pytest.raises(Stop):
+        _ = await upload_recording.upload_recording_service(request, None)  # pyright: ignore[reportArgumentType]
+
+    assert events == [
+        (
+            "INFO",
+            "Recording received",
+            {
+                "date": "2026-12-20T10:00:00+00:00",
+                "direction": "incoming",
+                "sizes": {"mixed": 1, "uplink": 1, "downlink": 1},
+            },
+        )
+    ]
+    assert "Ana" not in str(events)
