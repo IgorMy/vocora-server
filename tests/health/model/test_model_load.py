@@ -3,7 +3,7 @@ import gc
 import uuid
 from pathlib import Path
 
-import faster_whisper
+import faster_whisper  # pyright: ignore[reportMissingTypeStubs]
 import pytest
 
 from src.health.model import task
@@ -108,7 +108,7 @@ def test_load_and_release_model_frees_memory(
     collected: list[bool] = []
 
     class FakeModel:
-        def __init__(self, *_: object, **__: object) -> None:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
             if fails:
                 raise RuntimeError("cannot load")
 
@@ -145,7 +145,7 @@ async def test_other_checks_never_load_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
 
-    def forbidden(*_: object, **__: object) -> None:
+    def forbidden(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("WhisperModel must not be loaded")
 
     monkeypatch.setattr(faster_whisper, "WhisperModel", forbidden)
@@ -160,8 +160,10 @@ async def test_other_checks_never_load_model(
     )
     _ = model_status(model_dir, "large-v3", None, None)
     _ = await task.run_integrity_check(
-        FakeModelCheckRepository(), model_dir, "large-v3"
-    )  # pyright: ignore[reportArgumentType]
+        FakeModelCheckRepository(),  # pyright: ignore[reportArgumentType]
+        model_dir,
+        "large-v3",
+    )
 
 
 async def test_get_load_test_orphan_closed() -> None:
@@ -190,7 +192,7 @@ async def test_worker_start_closes_orphans(monkeypatch: pytest.MonkeyPatch) -> N
             return None
 
     monkeypatch.setattr(src.worker, "get_session_factory", lambda: Session)
-    monkeypatch.setattr(src.worker, "ModelCheckRepository", lambda _: repository)
+    monkeypatch.setattr(src.worker, "ModelCheckRepository", lambda _: repository)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
 
     await src.worker.close_orphan_checks()
 

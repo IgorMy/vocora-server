@@ -1,8 +1,9 @@
 import datetime
 import uuid
+from typing import cast
 
 from pydantic import JsonValue
-from sqlalchemy import select, update
+from sqlalchemy import CursorResult, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -89,7 +90,7 @@ class ModelCheckRepository:
             )
         )
         await self.session.commit()
-        return result.rowcount  # pyright: ignore[reportAttributeAccessIssue]
+        return cast(CursorResult[tuple[object, ...]], result).rowcount
 
     async def _set(self, check_id: uuid.UUID, **values: object) -> None:
         _ = await self.session.execute(

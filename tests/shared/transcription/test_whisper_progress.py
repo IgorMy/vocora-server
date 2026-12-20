@@ -26,14 +26,16 @@ class FakeInfo:
 
 
 class FakeWhisperModel:
-    def __init__(self, *_: object, **__: object) -> None:
+    def __init__(self, *_args: object, **_kwargs: object) -> None:
         pass
 
-    def detect_language(self, *_: object, **__: object) -> tuple[str, float, None]:
+    def detect_language(
+        self, *_args: object, **_kwargs: object
+    ) -> tuple[str, float, None]:
         return "es", 0.99, None
 
     def transcribe(
-        self, *_: object, **__: object
+        self, *_args: object, **_kwargs: object
     ) -> tuple[Iterator[FakeSegment], FakeInfo]:
         segments = [
             FakeSegment(0.0, 2.5, " uno"),
