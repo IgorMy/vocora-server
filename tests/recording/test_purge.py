@@ -257,7 +257,7 @@ def test_resolve_inside_rejects_nested_and_symlinked_folders(
     root = test_settings.recordings_dir
     (root / "other").mkdir()
     (root / "link").symlink_to(root / "other", target_is_directory=True)
-    for folder in ("a/b", "other/..", "link"):
+    for folder in ("a/b", "other/..", "link", "..", "../x", "x/../.."):
         with pytest.raises(UnsafeFolderError):
             _ = resolve_inside(root, folder)
     assert (root / "other").exists()
@@ -273,3 +273,22 @@ async def test_final_log_counts_failures_without_ids_or_paths(
         _ = await purge.purge_deleted_recordings(NOW)
 
     assert "Purged 0 of 1 candidate recordings (1 failed)" in caplog.text
+
+
+async def test_folder_dotdot_deletes_nothing_outside_recordings_dir(
+    doubles: Doubles, test_settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    root = test_settings.recordings_dir
+    sibling = root.parent / "sibling.txt"
+    _ = sibling.write_bytes(b"keep")
+    _ = doubles.repository.add(
+        make_recording(folder="..", deleted_at=NOW - datetime.timedelta(days=40))
+    )
+
+    with caplog.at_level("ERROR"):
+        assert await purge.purge_deleted_recordings(NOW) == 0
+
+    assert sibling.exists()
+    assert root.exists()
+    assert ".." in doubles.repository.store
+    assert "Purge of recording" in caplog.text

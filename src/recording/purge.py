@@ -22,7 +22,14 @@ class UnsafeFolderError(Exception):
 def resolve_inside(root: Path, folder: str) -> Path:
     resolved_root = root.resolve()
     candidate = resolved_root / folder
-    if candidate.parent != resolved_root or candidate.is_symlink():
+    if (
+        candidate.name in {"", ".", ".."}
+        or candidate.parent != resolved_root
+        or candidate.is_symlink()
+    ):
+        raise UnsafeFolderError
+    real = candidate.resolve()
+    if real == resolved_root or real.parent != resolved_root:
         raise UnsafeFolderError
     return candidate
 
