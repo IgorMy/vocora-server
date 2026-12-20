@@ -1,7 +1,7 @@
 # Workflows
 
 - **[ci.yml](ci.yml)**: `ruff check`, `ruff format --check` y `pytest` en cada pull request a `main`. Corre en máquinas de GitHub, nunca en el servidor.
-- **[deploy-main.yml](deploy-main.yml)**: en cada push a `main` vuelve a pasar `ci.yml` y, si pasa, el runner self-hosted del servidor actualiza su copia del repo al commit probado y ejecuta `make up`. También se puede lanzar a mano desde la pestaña Actions (solo despliega desde `main`).
+- **[deploy-main.yml](deploy-main.yml)**: en cada push a `main` vuelve a pasar `ci.yml` y, si pasa, el runner self-hosted del servidor actualiza su copia del repo al commit probado y ejecuta [`../scripts/post_deploy.sh`](../scripts/post_deploy.sh), que lanza `make up` y comprueba `/health/server/live`, `/health/worker` y `/health/model` (los dos últimos con el `API_TOKEN` del `.env` del servidor, que no se escribe en el log) y espera hasta 2 minutos a que respondan 200. Si `make up` o las comprobaciones fallan y la versión nueva no cambia `alembic/versions/`, vuelve al commit anterior (`git reset --hard`), ejecuta `make up` y repite las comprobaciones; si trae migraciones, no hace rollback y decide el humano. Si la API rechaza el token (401), tampoco hay rollback. En ambos casos el run termina en rojo. Tras un rollback `main` local queda detrás de `origin/main`, y el siguiente despliegue avanza con `--ff-only`; el commit malo se corrige con un PR nuevo. También se puede lanzar a mano desde la pestaña Actions (solo despliega desde `main`).
 
 ## Preparar el servidor (una vez)
 
