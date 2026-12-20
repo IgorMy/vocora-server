@@ -1,6 +1,6 @@
 # Workflows
 
-- **[ci.yml](ci.yml)**: `ruff check`, `ruff format --check` y `pytest` en cada pull request a `main`. Corre en máquinas de GitHub, nunca en el servidor.
+- **[ci.yml](ci.yml)**: `ruff check`, `ruff format --check`, `basedpyright`, `pytest` con cobertura de `src/` (falla por debajo del umbral `fail_under` de `pyproject.toml`), `bandit` (SAST, falla con severidad media o alta) y `pip-audit` sobre `uv.lock` (falla con cualquier vulnerabilidad conocida) en cada pull request a `main`. Corre en máquinas de GitHub, nunca en el servidor.
 - **[deploy-main.yml](deploy-main.yml)**: en cada push a `main` vuelve a pasar `ci.yml` y, si pasa, el runner self-hosted del servidor actualiza su copia del repo al commit probado y ejecuta `make up`. También se puede lanzar a mano desde la pestaña Actions (solo despliega desde `main`).
 
 ## Preparar el servidor (una vez)
