@@ -10,10 +10,6 @@ MAX_REQUEST_SIZE = 3 * 100 * 1024 * 1024 + 1024 * 1024
 REQUEST_TOO_LARGE_DETAIL = "Request body is too large"
 
 
-class RequestTooLargeError(Exception):
-    pass
-
-
 class RequestSizeLimitMiddleware:
     def __init__(self, app: ASGIApp, max_size: int = MAX_REQUEST_SIZE) -> None:
         self.app: ASGIApp = app
@@ -30,28 +26,35 @@ class RequestSizeLimitMiddleware:
 
         received = 0
         started = False
+        rejected = False
 
         async def limited_receive() -> Message:
-            nonlocal received
+            nonlocal received, rejected
+            if rejected:
+                return {"type": "http.disconnect"}
             message = await receive()
             if message["type"] == "http.request":
                 received += len(cast(bytes, message.get("body", b"")))
                 if received > self.max_size:
-                    raise RequestTooLargeError
+                    rejected = True
+                    if not started:
+                        await self._reject(scope, receive, send)
+                    return {"type": "http.disconnect"}
             return message
 
-        async def tracking_send(message: Message) -> None:
+        async def guarded_send(message: Message) -> None:
             nonlocal started
+            if rejected:
+                return
             if message["type"] == "http.response.start":
                 started = True
             await send(message)
 
         try:
-            await self.app(scope, limited_receive, tracking_send)
-        except RequestTooLargeError:
-            if started:
+            await self.app(scope, limited_receive, guarded_send)
+        except Exception:
+            if not rejected:
                 raise
-            await self._reject(scope, receive, send)
 
     @staticmethod
     def _declared_size(scope: Scope) -> int:
