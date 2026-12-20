@@ -9,6 +9,7 @@ from src.shared.database.engine import (
     get_session_factory,
     init_database,
 )
+from src.shared.log_config import configure_logging
 from src.shared.queue.app import queue_app
 
 logger = logging.getLogger(__name__)
@@ -33,5 +34,5 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     asyncio.run(main())

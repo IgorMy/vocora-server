@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from scalar_fastapi import (
     Layout,
@@ -15,14 +16,18 @@ from src.recording import router as recording_router
 from src.shared.audit_request.middleware import audit_request_middleware
 from src.shared.config import settings
 from src.shared.database.engine import close_database, init_database
+from src.shared.log_config import configure_logging
 from src.shared.queue.app import queue_app
 from src.shared.rate_limit import global_rate_limit_middleware, limiter
+from src.shared.request_limit import RequestSizeLimitMiddleware
 from src.shared.version import (
     API_PREFIX,
     DOCS_URL,
     OPENAPI_URL,
     VERSION,
 )
+
+configure_logging()
 
 
 @asynccontextmanager
@@ -46,6 +51,15 @@ app.state.limiter = limiter
 
 app.add_middleware(BaseHTTPMiddleware, dispatch=audit_request_middleware)
 app.add_middleware(BaseHTTPMiddleware, dispatch=global_rate_limit_middleware)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.add_middleware(RequestSizeLimitMiddleware)
 
 app.add_exception_handler(Exception, unhandled_exception_handler)
 app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)

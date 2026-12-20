@@ -1,8 +1,14 @@
 import hashlib
+import os
+import uuid
+from collections.abc import Iterable
+from pathlib import Path
 
-from fastapi import HTTPException, Response
+from fastapi import HTTPException, Response, UploadFile
+from pydantic import JsonValue
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.recording.constants import CHUNK_SIZE, PARTIAL_SUFFIX
 from src.recording.model import Recording
 from src.recording.repository import RecordingRepository
 from src.recording.schema.request import UploadRecordingRequest
@@ -10,6 +16,39 @@ from src.recording.schema.update import RecordingUpdate
 from src.recording.task import process_recording
 from src.shared.audit_request.log import audit_log, current_audit_request_id
 from src.shared.config import settings
+
+
+async def _copy_in_chunks(upload: UploadFile, destination: Path) -> tuple[int, str]:
+    digest = hashlib.sha256()
+    size = 0
+    with destination.open("wb") as output:
+        while chunk := await upload.read(CHUNK_SIZE):
+            _ = output.write(chunk)
+            digest.update(chunk)
+            size += len(chunk)
+        output.flush()
+        os.fsync(output.fileno())
+    return size, digest.hexdigest()
+
+
+def _hash_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        while chunk := source.read(CHUNK_SIZE):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _discard(paths: Iterable[Path]) -> None:
+    for path in paths:
+        path.unlink(missing_ok=True)
+
+
+def _discard_empty_folder(folder: Path) -> None:
+    try:
+        folder.rmdir()
+    except OSError:
+        pass
 
 
 async def upload_recording_service(
@@ -31,38 +70,56 @@ async def upload_recording_service(
         / f"downlink.{request.downlink.filename.split('.')[-1].lower()}",  # pyright: ignore[reportOptionalMemberAccess]
     }
 
-    content = {
-        "mixed": await request.mixed.read(),
-        "uplink": await request.uplink.read(),
-        "downlink": await request.downlink.read(),
+    existed = folder.exists()
+    folder.mkdir(exist_ok=True)
+    uploads = {
+        "mixed": request.mixed,
+        "uplink": request.uplink,
+        "downlink": request.downlink,
+    }
+    partials = {
+        name: file.with_name(f"{file.name}.{uuid.uuid4().hex}{PARTIAL_SUFFIX}")
+        for name, file in files.items()
     }
 
-    await audit_log(
-        "INFO",
-        "Recording received",
-        {
-            "date": request.date.isoformat(),
-            "direction": request.direction,
-            "sizes": {name: len(data) for name, data in content.items()},
-        },
-    )
+    try:
+        copied = {
+            name: await _copy_in_chunks(upload, partials[name])
+            for name, upload in uploads.items()
+        }
+        sizes: dict[str, JsonValue] = {name: size for name, (size, _) in copied.items()}
+        hashes = {name: digest for name, (_, digest) in copied.items()}
 
-    if (
-        folder.exists()
-        and all(file.exists() for file in files.values())
-        and all(file.read_bytes() == content[file.stem] for file in files.values())
-    ):
-        await audit_log("INFO", "Recording already exists with the same content")
-        return Response(status_code=200)
+        await audit_log(
+            "INFO",
+            "Recording received",
+            {
+                "date": request.date.isoformat(),
+                "direction": request.direction,
+                "sizes": sizes,
+            },
+        )
 
-    if folder.exists():
-        await audit_log("INFO", "Overwriting existing recording with new content")
+        if (
+            existed
+            and all(file.exists() for file in files.values())
+            and all(_hash_file(file) == hashes[name] for name, file in files.items())
+        ):
+            _discard(partials.values())
+            await audit_log("INFO", "Recording already exists with the same content")
+            return Response(status_code=200)
 
-    folder.mkdir(exist_ok=True)
-    for name, file in files.items():
-        _ = file.write_bytes(content[name])
+        if existed:
+            await audit_log("INFO", "Overwriting existing recording with new content")
 
-    hashes = {name: hashlib.sha256(data).hexdigest() for name, data in content.items()}
+        for name, file in files.items():
+            _ = partials[name].replace(file)
+    except BaseException:
+        _discard(partials.values())
+        if not existed:
+            _discard_empty_folder(folder)
+        raise
+
     audio_format = files["mixed"].suffix
     repository = RecordingRepository(session)
     recording = await repository.get_by_folder(folder_name)
