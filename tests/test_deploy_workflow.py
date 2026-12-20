@@ -63,7 +63,7 @@ def test_next_deploy_fast_forwards_after_rollback(tmp_path: Path) -> None:
 
 
 def test_workflow_saves_previous_commit_before_updating() -> None:
-    save = WORKFLOW.index('echo "previous=$(git rev-parse HEAD)"')
+    save = WORKFLOW.index("previous=$(git rev-parse HEAD)")
     merge = WORKFLOW.index('git merge --ff-only "$GITHUB_SHA"')
     assert save < merge
     assert "id: update" in WORKFLOW
@@ -75,7 +75,9 @@ def test_workflow_passes_previous_to_script() -> None:
 
 
 def test_health_step_is_not_masked_and_fails_with_script() -> None:
-    step = WORKFLOW.split("name: Health checks and rollback")[1].split("- name:")[0]
+    step = WORKFLOW.split("name: Build, health checks and rollback")[1].split(
+        "- name:"
+    )[0]
     assert "continue-on-error" not in step
     assert "|| true" not in step
     assert "if:" not in step
@@ -94,3 +96,8 @@ def test_workflow_never_prints_token() -> None:
 def test_script_is_executed_with_strict_bash() -> None:
     assert "set -uo pipefail" in SCRIPT
     assert SCRIPT.splitlines()[0] == "#!/usr/bin/env bash"
+
+
+def test_make_up_runs_only_inside_the_script() -> None:
+    assert "make up" not in WORKFLOW
+    assert "make up" in SCRIPT

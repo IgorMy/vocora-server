@@ -41,15 +41,13 @@ jobs:
       - name: Update code to the tested commit
         id: update
         run: |
-          echo "previous=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          previous=$(git rev-parse HEAD)
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
           git fetch origin main
           git merge --ff-only "$GITHUB_SHA"
           git log -1 --oneline
 
-      - name: Build and restart
-        run: make up
-
-      - name: Health checks and rollback
+      - name: Build, health checks and rollback
         env:
           PREVIOUS_COMMIT: ${{ steps.update.outputs.previous }}
         run: bash .github/scripts/post_deploy.sh "$PREVIOUS_COMMIT"
