@@ -192,7 +192,7 @@ async def test_retries_count_attempts_and_clear_previous_error(
     assert recording.error is None
 
 
-async def test_every_attempt_fails_until_exhausted(scenario: Scenario) -> None:
+async def test_three_failures_count_attempts_and_end_failed(scenario: Scenario) -> None:
     scenario.transcriber.error = RuntimeError("siempre falla")
     recording = scenario.add()
 

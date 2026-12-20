@@ -21,6 +21,7 @@ def make_recording(**overrides: object) -> Recording:
         mixed_sha256="a",
         uplink_sha256="b",
         downlink_sha256="c",
+        updated_at=datetime.datetime(2026, 12, 20, 10, tzinfo=datetime.UTC),
     )
     for name, value in overrides.items():
         setattr(recording, name, value)
@@ -55,14 +56,14 @@ class FakeRepository:
         limit: int,
         offset: int,
     ) -> list[Recording]:
-        found = [
-            r
-            for r in self.store.values()
-            if (updated_since is None or r.updated_at > updated_since)
-            and (
-                deleted == "include" or (deleted == "exclude") == (r.deleted_at is None)
-            )
-        ]
+        found = list(self.store.values())
+        if updated_since is not None:
+            found = [r for r in found if r.updated_at > updated_since]
+        if deleted == "exclude":
+            found = [r for r in found if r.deleted_at is None]
+        elif deleted == "only":
+            found = [r for r in found if r.deleted_at is not None]
+        found.sort(key=lambda r: (r.updated_at, r.id))
         return found[offset : offset + limit]
 
     async def get_by_folder(self, folder: str) -> Recording | None:
@@ -97,8 +98,10 @@ class FakeRepository:
 class FakeJob:
     def __init__(self) -> None:
         self.deferred: list[dict[str, object]] = []
+        self.configured: list[dict[str, object]] = []
 
-    def configure(self, **_: object) -> "FakeJob":
+    def configure(self, **kwargs: object) -> "FakeJob":
+        self.configured.append(kwargs)
         return self
 
     async def defer_async(self, **kwargs: object) -> int:

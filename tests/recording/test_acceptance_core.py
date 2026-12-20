@@ -47,9 +47,6 @@ def root(test_settings: Settings) -> Path:
     return test_settings.recordings_dir
 
 
-# --- Escenario: sin token ---
-
-
 async def test_without_token_all_endpoints_return_401(
     client: AsyncClient, doubles: Doubles
 ) -> None:
@@ -63,9 +60,6 @@ async def test_without_token_all_endpoints_return_401(
     assert [r.status_code for r in responses] == [401, 401, 401, 401]
     assert doubles.repository.created == []
     assert doubles.job.deferred == []
-
-
-# --- Escenario: subida nueva ---
 
 
 async def test_new_upload_writes_audios_creates_record_and_queues(
@@ -88,31 +82,17 @@ async def test_new_upload_writes_audios_creates_record_and_queues(
     assert doubles.job.deferred == [{"recording_id": str(recording.id), "version": 1}]
 
 
+@pytest.mark.usefixtures("root")
 async def test_new_upload_locks_job_by_recording_id(
     client: AsyncClient,
     auth_headers: dict[str, str],
-    root: Path,
     doubles: Doubles,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    configured: list[dict[str, object]] = []
-    original = doubles.job.configure
-
-    def configure(**kwargs: object):
-        configured.append(kwargs)
-        return original(**kwargs)
-
-    monkeypatch.setattr(doubles.job, "configure", configure)
-
     response = await upload(client, auth_headers)
 
     assert response.status_code == 201
     [recording] = doubles.repository.created
-    assert configured == [{"lock": str(recording.id)}]
-    assert root.exists()
-
-
-# --- Escenario: subida repetida ---
+    assert doubles.job.configured == [{"lock": str(recording.id)}]
 
 
 async def test_repeated_upload_same_content_returns_200_and_does_nothing(
@@ -129,9 +109,6 @@ async def test_repeated_upload_same_content_returns_200_and_does_nothing(
     assert doubles.repository.updates == []
     assert len(doubles.job.deferred) == 1
     assert (root / FOLDER / "mixed.m4a").exists()
-
-
-# --- Escenario: contenido distinto ---
 
 
 async def test_upload_with_different_content_overwrites_and_bumps_version(
@@ -174,9 +151,6 @@ async def test_upload_with_different_content_reactivates_deleted_recording(
     assert root.exists()
 
 
-# --- Escenario: audio inválido ---
-
-
 @pytest.mark.parametrize(
     ("field", "filename"),
     [("mixed", "mixed.wav"), ("downlink", "downlink.txt")],
@@ -207,7 +181,6 @@ async def test_oversized_audio_returns_422_with_field(
     doubles: Doubles,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # El límite real es 100 MB: se reduce a 10 bytes para no reservar memoria.
     monkeypatch.setattr(request_schema, "MAX_AUDIO_FILE_SIZE", 10, raising=True)
 
     response = await upload(
@@ -225,9 +198,6 @@ async def test_oversized_audio_returns_422_with_field(
 
 def test_audio_size_limit_is_100_mb() -> None:
     assert constants.MAX_AUDIO_FILE_SIZE == 100 * 1024 * 1024
-
-
-# --- Escenario: lista ---
 
 
 def seed(doubles: Doubles) -> dict[str, uuid.UUID]:
@@ -337,9 +307,6 @@ async def test_list_rejects_invalid_pagination(
     assert doubles.repository.store == {}
 
 
-# --- Escenario: detalle ---
-
-
 async def test_detail_existing_returns_200_with_data(
     client: AsyncClient, auth_headers: dict[str, str], doubles: Doubles
 ) -> None:
@@ -373,9 +340,6 @@ async def test_detail_deleted_returns_404(
     )
     response = await client.get(f"{URL}/{recording.id}", headers=auth_headers)
     assert response.status_code == 404
-
-
-# --- Escenario: borrado ---
 
 
 async def test_delete_active_returns_204_and_marks_deleted(
