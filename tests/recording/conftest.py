@@ -40,6 +40,11 @@ def doubles(monkeypatch: pytest.MonkeyPatch) -> Iterator[Doubles]:
     for service in (upload_recording, list_recording, get_recording, delete_recording):
         monkeypatch.setattr(service, "RecordingRepository", recording_repository)
     monkeypatch.setattr(upload_recording, "process_recording", doubles.job)
+    monkeypatch.setattr(
+        delete_recording,
+        "queue_app",
+        SimpleNamespace(job_manager=doubles.job_manager),
+    )
     for module in (audit_log_module, audit_middleware):
         monkeypatch.setattr(module, "AuditRequestRepository", audit_request_repository)
         monkeypatch.setattr(module, "get_session_factory", fake_session_factory)

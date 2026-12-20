@@ -4,6 +4,9 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from types import SimpleNamespace
+from typing import cast
+
+from procrastinate import JobContext
 
 from src.recording.constants import DELETED_FILTER
 from src.recording.model import Recording
@@ -34,6 +37,7 @@ class FakeRepository:
         self.created: list[Recording] = []
         self.updates: list[tuple[uuid.UUID, dict[str, object]]] = []
         self.deleted: list[uuid.UUID] = []
+        self.open_jobs: dict[uuid.UUID, list[int]] = {}
 
     def add(self, recording: Recording) -> Recording:
         if getattr(recording, "id", None) is None:
@@ -88,6 +92,9 @@ class FakeRepository:
     async def set_progress(self, *_: object, **_kw: object) -> None:
         return None
 
+    async def find_open_job_ids(self, recording_id: uuid.UUID) -> list[int]:
+        return list(self.open_jobs.get(recording_id, []))
+
     async def soft_delete(self, recording_id: uuid.UUID, **_: object) -> None:
         self.deleted.append(recording_id)
         recording = await self.get(recording_id)
@@ -107,6 +114,37 @@ class FakeJob:
     async def defer_async(self, **kwargs: object) -> int:
         self.deferred.append(kwargs)
         return 1
+
+
+class FakeJobManager:
+    def __init__(self) -> None:
+        self.cancelled: list[tuple[int, bool]] = []
+        self.refused: set[int] = set()
+
+    async def cancel_job_by_id_async(self, job_id: int, abort: bool = False) -> bool:
+        if job_id in self.refused:
+            return False
+        self.cancelled.append((job_id, abort))
+        return True
+
+
+class FakeJobContext:
+    def __init__(self, abort_after_checks: int | None = None) -> None:
+        self.abort_after_checks: int | None = abort_after_checks
+        self.checks: int = 0
+        self.aborted: bool = False
+
+    def as_context(self) -> JobContext:
+        return cast(JobContext, cast(object, self))
+
+    def should_abort(self) -> bool:
+        self.checks += 1
+        if (
+            self.abort_after_checks is not None
+            and self.checks > self.abort_after_checks
+        ):
+            self.aborted = True
+        return self.aborted
 
 
 class AuditStore:
@@ -143,4 +181,5 @@ def fake_session_factory() -> object:
 class Doubles:
     repository: FakeRepository = field(default_factory=FakeRepository)
     job: FakeJob = field(default_factory=FakeJob)
+    job_manager: FakeJobManager = field(default_factory=FakeJobManager)
     audit: AuditStore = field(default_factory=AuditStore)
