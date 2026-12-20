@@ -81,8 +81,10 @@ async def purge_deleted_recordings(now: datetime.datetime | None = None) -> int:
         try:
             if await purge_one(recording_id, cutoff):
                 purged += 1
-        except Exception:
-            logger.exception("Purge of recording %s failed", recording_id)
+        except Exception as exc:
+            logger.error(
+                "Purge of recording %s failed (%s)", recording_id, type(exc).__name__
+            )
     logger.info("Purged %s of %s candidate recordings", purged, len(candidates))
     partials = await asyncio.to_thread(
         remove_orphan_partials, settings.recordings_dir, moment.timestamp()
