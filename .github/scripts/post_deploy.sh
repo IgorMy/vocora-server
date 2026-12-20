@@ -22,16 +22,21 @@ echo "::add-mask::$token"
 base="http://127.0.0.1:${port}/health"
 
 status_of() {
-  curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@" || true
+  curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$1" || true
+}
+
+status_of_auth() {
+  printf 'header = "Authorization: Bearer %s"\n' "$token" |
+    curl -s -o /dev/null -w '%{http_code}' --max-time 10 -K - "$1" || true
 }
 
 check_all() {
   failed=""
   code=$(status_of "${base}/server/live")
   [ "$code" = "200" ] || failed="$failed server(${code:-none})"
-  code=$(status_of -H "Authorization: Bearer ${token}" "${base}/worker")
+  code=$(status_of_auth "${base}/worker")
   [ "$code" = "200" ] || failed="$failed worker(${code:-none})"
-  code=$(status_of -H "Authorization: Bearer ${token}" "${base}/model")
+  code=$(status_of_auth "${base}/model")
   [ "$code" = "200" ] || failed="$failed model(${code:-none})"
   [ -z "$failed" ]
 }

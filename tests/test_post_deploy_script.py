@@ -2,6 +2,7 @@ import os
 import stat
 import subprocess
 from pathlib import Path
+from typing import final
 
 import pytest
 
@@ -14,6 +15,9 @@ FAKE_CURL = """#!/usr/bin/env bash
 url="${@: -1}"
 name=$(basename "$url")
 echo "$*" >> "$FAKE_DIR/curl.log"
+case " $* " in
+  *" -K - "*) echo "$url $(cat)" >> "$FAKE_DIR/curl.stdin.log" ;;
+esac
 if [ -f "$FAKE_DIR/rolled_back" ] && [ -f "$FAKE_DIR/$name.after" ]; then
   cat "$FAKE_DIR/$name.after"
 elif [ -f "$FAKE_DIR/$name.code" ]; then
@@ -44,21 +48,22 @@ exit 0
 """
 
 
+@final
 class Scenario:
     def __init__(self, root: Path) -> None:
         self.root = root
         self.bin = root / "bin"
-        self.bin.mkdir()
+        _ = self.bin.mkdir()
         for name, body in (("curl", FAKE_CURL), ("git", FAKE_GIT), ("make", FAKE_MAKE)):
             path = self.bin / name
-            path.write_text(body)
-            path.chmod(path.stat().st_mode | stat.S_IEXEC)
-        (root / ".env").write_text(f"API_PORT=8123\nAPI_TOKEN={TOKEN}\n")
+            _ = path.write_text(body)
+            _ = path.chmod(path.stat().st_mode | stat.S_IEXEC)
+        _ = (root / ".env").write_text(f"API_PORT=8123\nAPI_TOKEN={TOKEN}\n")
 
     def set_code(self, name: str, code: int, after: int | None = None) -> None:
-        (self.root / f"{name}.code").write_text(str(code))
+        _ = (self.root / f"{name}.code").write_text(str(code))
         if after is not None:
-            (self.root / f"{name}.after").write_text(str(after))
+            _ = (self.root / f"{name}.after").write_text(str(after))
 
     def with_migrations(self) -> None:
         (self.root / "migrations").touch()
@@ -145,17 +150,23 @@ def test_token_is_never_printed(scenario: Scenario) -> None:
 
 
 def test_token_is_sent_only_to_protected_endpoints(scenario: Scenario) -> None:
-    scenario.run()
+    _ = scenario.run()
 
-    lines = (scenario.root / "curl.log").read_text().splitlines()
-    for line in lines:
-        if line.endswith("/health/server/live"):
-            assert TOKEN not in line
-        else:
-            assert f"Bearer {TOKEN}" in line
+    stdin_lines = (scenario.root / "curl.stdin.log").read_text().splitlines()
+    assert len(stdin_lines) == 2
+    for line in stdin_lines:
+        assert not line.startswith("http://127.0.0.1:8123/health/server/live")
+        assert f"Bearer {TOKEN}" in line
 
 
-def test_missing_argument_fails(scenario: Scenario) -> None:
+def test_token_is_not_in_curl_arguments(scenario: Scenario) -> None:
+    _ = scenario.run()
+
+    assert TOKEN not in (scenario.root / "curl.log").read_text()
+
+
+@pytest.mark.usefixtures("scenario")
+def test_missing_argument_fails() -> None:
     result = subprocess.run(
         ["bash", str(SCRIPT)], capture_output=True, text=True, check=False
     )
