@@ -1,4 +1,5 @@
 import datetime
+import unicodedata
 from typing import Annotated, get_args
 
 from fastapi import Form, UploadFile
@@ -28,6 +29,8 @@ class UploadRecordingRequest(BaseModel):
             raise ValueError("contact: must not be empty")
         if "/" in normalized or "\\" in normalized or ".." in normalized:
             raise ValueError("contact: contains forbidden characters")
+        if any(unicodedata.category(char) == "Cc" for char in normalized):
+            raise ValueError("contact: contains control characters")
         return normalized
 
     @field_validator("date")
