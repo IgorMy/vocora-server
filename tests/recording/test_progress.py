@@ -127,7 +127,7 @@ async def test_publish_writes_only_when_the_percent_changes() -> None:
     progress.start(10)
     stop = asyncio.Event()
     task = asyncio.create_task(
-        publish_progress(repository, uuid.uuid4(), 1, progress, stop, 0.01)  # pyright: ignore[reportArgumentType]
+        publish_progress(repository, uuid.uuid4(), 1, progress, stop, 0.01)
     )
 
     await asyncio.sleep(0.05)
@@ -148,7 +148,7 @@ async def test_publish_stops_right_away() -> None:
     stop = asyncio.Event()
     task = asyncio.create_task(
         publish_progress(
-            FakeProgressRepository(),  # pyright: ignore[reportArgumentType]
+            FakeProgressRepository(),
             uuid.uuid4(),
             1,
             TranscriptionProgress(memory=SpeedMemory()),
@@ -171,7 +171,7 @@ async def test_publish_survives_a_failed_write() -> None:
     progress.advance(5, 5)
     stop = asyncio.Event()
     task = asyncio.create_task(
-        publish_progress(repository, uuid.uuid4(), 1, progress, stop, 0.01)  # pyright: ignore[reportArgumentType]
+        publish_progress(repository, uuid.uuid4(), 1, progress, stop, 0.01)
     )
 
     await asyncio.sleep(0.03)

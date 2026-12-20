@@ -98,6 +98,6 @@ async def test_worker_status_service_database_unavailable() -> None:
             raise OSError("connection refused")
 
     with pytest.raises(HTTPException) as error:
-        await worker_status_service(BrokenSession())  # pyright: ignore[reportArgumentType]
+        _ = await worker_status_service(BrokenSession())  # pyright: ignore[reportArgumentType]
 
     assert error.value.status_code == 503
