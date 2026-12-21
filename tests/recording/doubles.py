@@ -1,6 +1,6 @@
 import datetime
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from types import SimpleNamespace
@@ -38,6 +38,11 @@ class FakeRepository:
         self.updates: list[tuple[uuid.UUID, dict[str, object]]] = []
         self.deleted: list[uuid.UUID] = []
         self.open_jobs: dict[uuid.UUID, list[int]] = {}
+        self.purged: list[uuid.UUID] = []
+        self.calls: list[str] = []
+        self.on_lock_folder: Callable[[str], None] | None = None
+        self.on_lock: Callable[[Recording], None] | None = None
+        self.purge_error: Exception | None = None
 
     def add(self, recording: Recording) -> Recording:
         if getattr(recording, "id", None) is None:
@@ -73,6 +78,12 @@ class FakeRepository:
     async def get_by_folder(self, folder: str) -> Recording | None:
         return self.store.get(folder)
 
+    async def lock_by_folder(self, folder: str) -> Recording | None:
+        self.calls.append("lock_by_folder")
+        if self.on_lock_folder is not None:
+            self.on_lock_folder(folder)
+        return self.store.get(folder)
+
     async def create(self, recording: Recording, **_: object) -> Recording:
         recording.id = uuid.uuid4()
         self.store[recording.folder] = recording
@@ -100,6 +111,33 @@ class FakeRepository:
         recording = await self.get(recording_id)
         if recording is not None:
             recording.deleted_at = datetime.datetime.now(tz=datetime.UTC)
+
+    async def find_purgeable_ids(self, cutoff: datetime.datetime) -> list[uuid.UUID]:
+        return [
+            r.id
+            for r in self.store.values()
+            if r.deleted_at is not None and r.deleted_at < cutoff
+        ]
+
+    async def lock_purgeable(
+        self, recording_id: uuid.UUID, cutoff: datetime.datetime
+    ) -> Recording | None:
+        recording = await self.get(recording_id)
+        if recording is not None and self.on_lock is not None:
+            self.on_lock(recording)
+        if (
+            recording is None
+            or recording.deleted_at is None
+            or recording.deleted_at >= cutoff
+        ):
+            return None
+        return recording
+
+    async def purge(self, recording: Recording, **_: object) -> None:
+        if self.purge_error is not None:
+            raise self.purge_error
+        self.purged.append(recording.id)
+        del self.store[recording.folder]
 
 
 class FakeJob:

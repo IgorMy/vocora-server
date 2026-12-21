@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     whisper_cpu_threads: int = 4
     progress_interval_seconds: float = 1.0
 
+    recording_purge_days: int = 30
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def split_cors_origins(cls, value: object) -> object:

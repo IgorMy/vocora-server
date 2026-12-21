@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from src.recording.schema.request import UploadRecordingRequest
 from src.recording.services import upload_recording
 from src.shared.config import Settings
+from tests.recording.doubles import FakeRepository
 
 
 def make_request(
@@ -102,6 +103,12 @@ async def test_received_event_logs_date_direction_and_sizes_without_contact(
         raise Stop
 
     monkeypatch.setattr(upload_recording, "audit_log", fake_audit_log)
+    repository = FakeRepository()
+
+    def fake_repository(_session: object) -> FakeRepository:
+        return repository
+
+    monkeypatch.setattr(upload_recording, "RecordingRepository", fake_repository)
 
     with pytest.raises(Stop):
         _ = await upload_recording.upload_recording_service(request, None)  # pyright: ignore[reportArgumentType]
